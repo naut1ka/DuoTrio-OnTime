@@ -109,7 +109,12 @@ def access(partner=False):
 
 @app.get('/api')
 def index():
-    return {'service': 'OnTime', 'health': '/api/health', 'contract': '/api/openapi.json'}
+    return {
+        'service': 'OnTime',
+        'health': '/api/health',
+        'contract': '/api/openapi.json',
+        'docs': '/api/docs',
+    }
 
 
 @app.get('/api/health')
@@ -121,6 +126,11 @@ def health():
 @app.get('/api/openapi.json')
 def contract():
     return send_file(Path(__file__).with_name('openapi.json'), mimetype='application/json')
+
+
+@app.get('/api/docs', strict_slashes=False)
+def docs():
+    return send_file(Path(__file__).with_name('swagger.html'), mimetype='text/html')
 
 
 @app.post('/api/auth/<action>')
