@@ -1,4 +1,4 @@
-@base = http://127.0.0.1:8080/api
+@base = https://duotrio.stei.fun/api
 @email = demo@example.org
 @password = change-this-demo-password
 @partnerKey = replace-with-partner-key
