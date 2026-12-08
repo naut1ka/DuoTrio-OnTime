@@ -1,0 +1,136 @@
+import { StyleSheet, View } from 'react-native';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { Ionicons } from '@expo/vector-icons';
+import HomeScreen from '../screens/home/HomeScreen';
+import PredictionDetailScreen from '../screens/home/PredictionDetailScreen';
+import ActiveTripScreen from '../screens/home/ActiveTripScreen';
+import MyTripsScreen from '../screens/trips/MyTripsScreen';
+import TripFormScreen from '../screens/trips/TripFormScreen';
+import FavoritesScreen from '../screens/trips/FavoritesScreen';
+import EditPlaceScreen from '../screens/trips/EditPlaceScreen';
+import ReportScreen from '../screens/report/ReportScreen';
+import ProfileScreen from '../screens/profile/ProfileScreen';
+import { colors, fonts, stackScreenOptions } from '../theme';
+
+const Tab = createBottomTabNavigator();
+const HomeStack = createNativeStackNavigator();
+const TripsStack = createNativeStackNavigator();
+const ReportStack = createNativeStackNavigator();
+const ProfileStack = createNativeStackNavigator();
+
+const tripFormTitle = ({ route }) => ({
+  title: route.params && route.params.plan ? 'Ubah Perjalanan' : 'Tambah Perjalanan',
+});
+
+const placeTitle = ({ route }) => ({
+  title: route.params && route.params.place ? 'Ubah Tempat' : 'Tambah Tempat',
+});
+
+function HomeNavigator() {
+  return (
+    <HomeStack.Navigator screenOptions={stackScreenOptions}>
+      <HomeStack.Screen name="Home" component={HomeScreen} options={{ headerShown: false }} />
+      <HomeStack.Screen name="PredictionDetail" component={PredictionDetailScreen} options={{ title: 'Detail Prediksi' }} />
+      <HomeStack.Screen name="ActiveTrip" component={ActiveTripScreen} options={{ title: 'Perjalanan Aktif' }} />
+      <HomeStack.Screen name="TripForm" component={TripFormScreen} options={tripFormTitle} />
+      <HomeStack.Screen name="Favorites" component={FavoritesScreen} options={{ title: 'Tempat Favorit' }} />
+      <HomeStack.Screen name="EditPlace" component={EditPlaceScreen} options={placeTitle} />
+    </HomeStack.Navigator>
+  );
+}
+
+function TripsNavigator() {
+  return (
+    <TripsStack.Navigator screenOptions={stackScreenOptions}>
+      <TripsStack.Screen name="MyTrips" component={MyTripsScreen} options={{ headerShown: false }} />
+      <TripsStack.Screen name="TripForm" component={TripFormScreen} options={tripFormTitle} />
+      <TripsStack.Screen name="Favorites" component={FavoritesScreen} options={{ title: 'Tempat Favorit' }} />
+      <TripsStack.Screen name="EditPlace" component={EditPlaceScreen} options={placeTitle} />
+    </TripsStack.Navigator>
+  );
+}
+
+function ReportNavigator() {
+  return (
+    <ReportStack.Navigator screenOptions={stackScreenOptions}>
+      <ReportStack.Screen name="Report" component={ReportScreen} options={{ headerShown: false }} />
+      <ReportStack.Screen name="Favorites" component={FavoritesScreen} options={{ title: 'Tempat Favorit' }} />
+      <ReportStack.Screen name="EditPlace" component={EditPlaceScreen} options={placeTitle} />
+    </ReportStack.Navigator>
+  );
+}
+
+function ProfileNavigator() {
+  return (
+    <ProfileStack.Navigator screenOptions={stackScreenOptions}>
+      <ProfileStack.Screen name="Profile" component={ProfileScreen} options={{ headerShown: false }} />
+      <ProfileStack.Screen name="Favorites" component={FavoritesScreen} options={{ title: 'Tempat Favorit' }} />
+      <ProfileStack.Screen name="EditPlace" component={EditPlaceScreen} options={placeTitle} />
+    </ProfileStack.Navigator>
+  );
+}
+
+const ICONS = {
+  BerandaTab: ['time', 'time-outline'],
+  PerjalananTab: ['map', 'map-outline'],
+  LaporTab: ['warning', 'warning-outline'],
+  ProfilTab: ['person-circle', 'person-circle-outline'],
+};
+
+function TabIcon({ routeName, focused, color, size }) {
+  const [active, inactive] = ICONS[routeName] || ['ellipse', 'ellipse-outline'];
+  return (
+    <View style={styles.iconWrap}>
+      <View style={[styles.indicator, focused && styles.indicatorActive]} />
+      <Ionicons name={focused ? active : inactive} size={size} color={color} />
+    </View>
+  );
+}
+
+export default function AppTabs() {
+  return (
+    <Tab.Navigator
+      screenOptions={({ route }) => ({
+        headerShown: false,
+        tabBarActiveTintColor: colors.primary,
+        tabBarInactiveTintColor: colors.textSecondary,
+        tabBarStyle: styles.tabBar,
+        tabBarLabelStyle: styles.label,
+        tabBarIcon: (props) => <TabIcon routeName={route.name} {...props} />,
+      })}
+    >
+      <Tab.Screen name="BerandaTab" component={HomeNavigator} options={{ title: 'Beranda' }} />
+      <Tab.Screen name="PerjalananTab" component={TripsNavigator} options={{ title: 'Perjalanan' }} />
+      <Tab.Screen name="LaporTab" component={ReportNavigator} options={{ title: 'Lapor' }} />
+      <Tab.Screen name="ProfilTab" component={ProfileNavigator} options={{ title: 'Profil' }} />
+    </Tab.Navigator>
+  );
+}
+
+const styles = StyleSheet.create({
+  tabBar: {
+    backgroundColor: colors.surface,
+    borderTopColor: colors.border,
+    borderTopWidth: 1,
+  },
+  label: {
+    fontFamily: fonts.sansBold,
+    fontSize: 12,
+  },
+  iconWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  indicator: {
+    position: 'absolute',
+    top: -7,
+    width: 22,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: 'transparent',
+  },
+  indicatorActive: {
+    backgroundColor: colors.primary,
+  },
+});
