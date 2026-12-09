@@ -70,6 +70,11 @@ export function wibIso(year, month, day, hour, minute) {
   return `${year}-${pad(month)}-${pad(day)}T${pad(hour)}:${pad(minute)}:00+07:00`;
 }
 
+export function toWibIso(value) {
+  const p = wibParts(value);
+  return p ? wibIso(p.year, p.month, p.day, p.hour, p.minute) : null;
+}
+
 export function wibToDate(year, month, day, hour, minute) {
   return new Date(Date.UTC(year, month - 1, day, hour, minute) - WIB_OFFSET_MS);
 }

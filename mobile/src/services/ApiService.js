@@ -1,118 +1,13 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { BASE_URL, REQUEST_TIMEOUT_MS } from '../config';
+import { toWibIso } from '../utils/time';
+import { ApiError, getJson, postJson, requestJson } from './http';
+import { STORAGE_KEYS, parseJson, safeGet, safeRemove, safeSet } from './storage';
+import { mapLogin, mapPlaces, mapPrediction, mapTripOptions } from './mappers';
 
-export const STORAGE_KEYS = {
-  token: 'ontime.token',
-  email: 'ontime.email',
-  activeTrip: 'ontime.activeTrip',
-};
+export { ApiError, errorMessage, messageForStatus, setUnauthorizedHandler } from './http';
+export { STORAGE_KEYS } from './storage';
 
-const MESSAGES = {
-  0: 'Server tidak dapat dihubungi. Periksa koneksi internetmu.',
-  400: 'Data yang dikirim belum valid.',
-  401: 'Sesi berakhir. Silakan masuk kembali.',
-  404: 'Data tidak ditemukan.',
-  409: 'Data sudah ada.',
-  429: 'Terlalu banyak permintaan. Coba lagi sebentar lagi.',
-  503: 'Layanan rute sedang tidak tersedia.',
-};
-
-export class ApiError extends Error {
-  constructor(status, message, detail, data) {
-    super(message);
-    this.name = 'ApiError';
-    this.status = status;
-    this.detail = detail;
-    this.data = data;
-  }
-}
-
-export function messageForStatus(status) {
-  if (MESSAGES[status]) return MESSAGES[status];
-  if (status >= 500) return 'Terjadi gangguan pada server. Coba lagi nanti.';
-  return 'Terjadi kesalahan. Coba lagi.';
-}
-
-export function errorMessage(error) {
-  if (error instanceof ApiError) return error.message;
-  return 'Terjadi kesalahan yang tidak terduga.';
-}
-
-let unauthorizedHandler = null;
-
-export function setUnauthorizedHandler(handler) {
-  unauthorizedHandler = handler;
-}
-
-async function safeGet(key) {
-  try {
-    return await AsyncStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-async function safeSet(key, value) {
-  try {
-    await AsyncStorage.setItem(key, value);
-  } catch {
-    return;
-  }
-}
-
-async function safeRemove(keys) {
-  try {
-    await AsyncStorage.multiRemove(keys);
-  } catch {
-    return;
-  }
-}
-
-function parseJson(text) {
-  if (!text) return null;
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
-}
-
-export async function request(path, { method = 'GET', body, auth = true } = {}) {
-  const headers = { Accept: 'application/json' };
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
-  if (auth) {
-    const token = await safeGet(STORAGE_KEYS.token);
-    if (token) headers.Authorization = `Bearer ${token}`;
-  }
-
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-  let response;
-  let text = '';
-  try {
-    response = await fetch(`${BASE_URL}${path}`, {
-      method,
-      headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-      signal: controller.signal,
-    });
-    text = await response.text();
-  } catch {
-    throw new ApiError(0, MESSAGES[0]);
-  } finally {
-    clearTimeout(timer);
-  }
-
-  const data = parseJson(text);
-  if (!response.ok) {
-    const detail = data && typeof data.error === 'string' ? data.error : undefined;
-    if (response.status === 401 && auth) {
-      await safeRemove([STORAGE_KEYS.token, STORAGE_KEYS.activeTrip]);
-      if (unauthorizedHandler) unauthorizedHandler();
-    }
-    throw new ApiError(response.status, messageForStatus(response.status), detail, data);
-  }
-  return data;
+export function request(path, { method = 'GET', body, auth = true } = {}) {
+  return requestJson('core', path, { method, body, session: auth });
 }
 
 function items(data) {
@@ -125,6 +20,11 @@ async function readActiveTrip() {
   return trip && trip.id != null ? trip : null;
 }
 
+function isoWithZone(value) {
+  if (typeof value === 'string' && /([+-]\d{2}:\d{2}|Z)$/.test(value)) return value;
+  return toWibIso(value) || value;
+}
+
 export const ApiService = {
   health() {
     return request('/health', { auth: false });
@@ -135,13 +35,11 @@ export const ApiService = {
   },
 
   async login(email, password) {
-    const data = await request('/auth/login', { method: 'POST', body: { email, password }, auth: false });
-    if (!data || typeof data.token !== 'string') {
-      throw new ApiError(500, 'Respons server tidak dikenali.');
-    }
-    await safeSet(STORAGE_KEYS.token, data.token);
+    const data = await postJson('core', '/auth/login', { email, password }, { session: false });
+    const result = mapLogin(data);
+    await safeSet(STORAGE_KEYS.token, result.token);
     await safeSet(STORAGE_KEYS.email, String(email).trim().toLowerCase());
-    return data;
+    return result;
   },
 
   async logout() {
@@ -192,6 +90,28 @@ export const ApiService = {
     return request('/predict', { method: 'POST', body: { origin, destination, vehicle, targetArrival } });
   },
 
+  async searchPlaces({ lat, lon, radius = 800, limit = 5, category } = {}) {
+    const data = await getJson('integration', '/places', { params: { lat, lon, radius, limit, category } });
+    return mapPlaces(data);
+  },
+
+  async getTripOptions({ origin, destination, vehicle, targetArrival, stopRadiusM = 800 }, token) {
+    const body = { origin, destination, vehicle, targetArrival: isoWithZone(targetArrival), stopRadiusM };
+    const data = await postJson('integration', '/trip-options', body, { token, session: true });
+    return mapTripOptions(data);
+  },
+
+  async predictWalkToStop({ origin, boardingStopLocation, targetArrival }, token) {
+    const body = {
+      origin,
+      destination: boardingStopLocation,
+      vehicle: 'walk',
+      targetArrival: isoWithZone(targetArrival),
+    };
+    const data = await postJson('core', '/predict', body, { token, session: true });
+    return mapPrediction(data);
+  },
+
   async startTrip({ origin, destination, vehicle }) {
     let id;
     let resumed = false;
@@ -206,7 +126,7 @@ export const ApiService = {
         throw error;
       }
     }
-    if (id == null) throw new ApiError(500, 'Respons server tidak dikenali.');
+    if (id == null) throw new ApiError({ kind: 'parse', status: 200, message: 'Respons server tidak dikenali.' });
     const existing = await readActiveTrip();
     const trip = existing && existing.id === id
       ? existing
