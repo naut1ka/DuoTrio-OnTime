@@ -1,0 +1,211 @@
+@integration = http://127.0.0.1:8081/api
+@core = https://duotrio.stei.fun/api
+@email = {{$dotenv ONTIME_DEMO_EMAIL}}
+@password = {{$dotenv ONTIME_DEMO_PASSWORD}}
+@partnerKey = {{$dotenv ONTIME_PARTNER_KEY}}
+@lab = http://127.0.0.1:8082/api
+@lat = -6.9219
+@lon = 107.6072
+@radius = 800
+@category = budaya
+@origin = [-6.9013,107.6582]
+@destination = [-6.9219415,107.6074435]
+@vehicle = motorcycle
+@stopRadiusM = 800
+@walkOrigin = [-6.9013,107.6562]
+@boardingStop = [-6.9013,107.6582]
+
+### 1. Health integrasi
+GET {{integration}}/health
+
+### 2. Cari destinasi dan salin location pilihan ke @destination
+GET {{integration}}/places?lat={{lat}}&lon={{lon}}&radius={{radius}}&category={{category}}&limit=5
+
+### 3a. Daftarkan akun uji satu kali. 201 dibuat, 409 sudah pernah didaftarkan
+POST {{core}}/auth/register
+Content-Type: application/json
+
+{"email":"{{email}}","password":"{{password}}"}
+
+### 3b. Login. Jalankan sebelum request 4 dan 7
+# @name login
+POST {{core}}/auth/login
+Content-Type: application/json
+
+{"email":"{{email}}","password":"{{password}}"}
+
+### 4. Prediksi dan opsi bus. Waktu otomatis empat jam dari sekarang
+# @name options
+POST {{integration}}/trip-options
+Authorization: Bearer {{login.response.body.$.token}}
+Content-Type: application/json
+
+{"origin":{{origin}},"destination":{{destination}},"vehicle":"{{vehicle}}","stopRadiusM":{{stopRadiusM}},"targetArrival":"{{$datetime iso8601 4 h}}"}
+
+### 5. Koordinat tidak valid => 400
+GET {{integration}}/places?lat=91&lon=107
+
+### 6. Tanpa sesi => 401
+POST {{integration}}/trip-options
+Content-Type: application/json
+
+{}
+
+### 7. Target kedaluwarsa => core mengembalikan 400
+POST {{integration}}/trip-options
+Authorization: Bearer {{login.response.body.$.token}}
+Content-Type: application/json
+
+{"origin":{{origin}},"destination":{{destination}},"vehicle":"car","targetArrival":"2020-01-01T08:00:00+07:00"}
+
+### 8. Uji key mitra Bis.In langsung ke core dengan ONTIME_PARTNER_KEY
+POST {{core}}/predict
+X-API-Key: {{partnerKey}}
+Content-Type: application/json
+
+{"origin":{{origin}},"destination":{{destination}},"vehicle":"{{vehicle}}","targetArrival":"{{$datetime iso8601 4 h}}"}
+
+### 9. Rute A dibalik dengan radius sempit. 200, busOptions kosong untuk koordinat default
+POST {{integration}}/trip-options
+Authorization: Bearer {{login.response.body.$.token}}
+Content-Type: application/json
+
+{"origin":{{destination}},"destination":{{origin}},"vehicle":"{{vehicle}}","stopRadiusM":50,"targetArrival":"{{$datetime iso8601 4 h}}"}
+
+### 10. Token tidak valid. Core menolak dengan 401
+POST {{integration}}/trip-options
+Authorization: Bearer invalid-test-token
+Content-Type: application/json
+
+{"origin":{{origin}},"destination":{{destination}},"vehicle":"{{vehicle}}","targetArrival":"{{$datetime iso8601 4 h}}"}
+
+### 11. Jalan kaki ke halte naik. Jalankan 3b dan gunakan core versi yang mendukung walk
+POST {{core}}/predict
+Authorization: Bearer {{login.response.body.$.token}}
+Content-Type: application/json
+
+{"origin":{{walkOrigin}},"destination":{{boardingStop}},"vehicle":"walk","targetArrival":"{{$datetime iso8601 30 m}}"}
+
+### 12. Core hidup => 200, status ok
+GET {{core}}/health
+
+### 13. Kontrak versi STB => 200, cari walk pada enum vehicle
+GET {{core}}/openapi.json
+
+### 14. Email bukan alamat email => 400 error
+POST {{core}}/auth/login
+Content-Type: application/json
+
+{"email":"invalid","password":"demo-only"}
+
+### 15. Login akun uji dengan password keliru => 401 error
+POST {{core}}/auth/login
+Content-Type: application/json
+
+{"email":"{{email}}","password":"intentionally-wrong-{{$guid}}"}
+
+### 16. X-API-Key keliru langsung ke core => 401
+POST {{core}}/predict
+X-API-Key: invalid-test-key
+Content-Type: application/json
+
+{"origin":{{origin}},"destination":{{destination}},"vehicle":"walk","targetArrival":"{{$datetime iso8601 4 h}}"}
+
+### 17. Key partner saja ke integrasi => 401 (gunakan dummy, tidak perlu kirim key asli)
+POST {{integration}}/trip-options
+X-API-Key: dummy-only
+Content-Type: application/json
+
+{"origin":{{origin}},"destination":{{destination}},"vehicle":"walk","targetArrival":"{{$datetime iso8601 4 h}}"}
+
+### 18. Parameter pencarian di luar kontrak => 400 message
+GET {{integration}}/places?lon=107
+
+### 19. Parameter pencarian di luar kontrak => 400 message
+GET {{integration}}/places?lat=0&lon=1&radius=199
+
+### 20. Parameter pencarian di luar kontrak => 400 message
+GET {{integration}}/places?lat=0&lon=1&limit=201
+
+### 21. Mode bus => 400
+POST {{integration}}/trip-options
+Authorization: Bearer {{login.response.body.$.token}}
+Content-Type: application/json
+
+{"origin":{{origin}},"destination":{{destination}},"vehicle":"bus","targetArrival":"{{$datetime iso8601 4 h}}"}
+
+### 22. Radius halte 49 m => 400
+POST {{integration}}/trip-options
+Authorization: Bearer {{login.response.body.$.token}}
+Content-Type: application/json
+
+{"origin":{{origin}},"destination":{{destination}},"vehicle":"walk","targetArrival":"{{$datetime iso8601 4 h}}","stopRadiusM":49}
+
+### 23. Tujuan terbalik/latitude > 90 => 400
+POST {{integration}}/trip-options
+Authorization: Bearer {{login.response.body.$.token}}
+Content-Type: application/json
+
+{"origin":{{origin}},"destination":[107.6,-6.92],"vehicle":"walk","targetArrival":"{{$datetime iso8601 4 h}}"}
+
+### 24. Target tanpa zona waktu => 400
+POST {{integration}}/trip-options
+Authorization: Bearer {{login.response.body.$.token}}
+Content-Type: application/json
+
+{"origin":{{origin}},"destination":{{destination}},"vehicle":"walk","targetArrival":"2030-01-01T08:00:00"}
+
+### 25. Target lebih dari tujuh hari => 400
+POST {{integration}}/trip-options
+Authorization: Bearer {{login.response.body.$.token}}
+Content-Type: application/json
+
+{"origin":{{origin}},"destination":{{destination}},"vehicle":"walk","targetArrival":"{{$datetime iso8601 8 d}}"}
+
+### 26. Format body teks => 415
+POST {{integration}}/trip-options
+Authorization: Bearer {{login.response.body.$.token}}
+Content-Type: text/plain
+
+{}
+
+### 27. JSON rusak => 400
+POST {{integration}}/trip-options
+Authorization: Bearer {{login.response.body.$.token}}
+Content-Type: application/json
+
+{
+
+### 28. Metode keliru => 405
+GET {{integration}}/trip-options
+
+### 29. Walk dengan target dua menit lagi => 200, prediction.latestSafe null (buffer lima menit)
+POST {{integration}}/trip-options
+Authorization: Bearer {{login.response.body.$.token}}
+Content-Type: application/json
+
+{"origin":{{origin}},"destination":{{destination}},"vehicle":"walk","targetArrival":"{{$datetime iso8601 2 m}}"}
+
+### 30. Dari hasil request 4: berjalan ke halte terpilih. Jalankan jika busOptions[0] tersedia. 200
+POST {{core}}/predict
+Authorization: Bearer {{login.response.body.$.token}}
+Content-Type: application/json
+
+{"origin":{{origin}},"destination":[{{options.response.body.$.busOptions[0].boardingStopLocation[0]}},{{options.response.body.$.busOptions[0].boardingStopLocation[1]}}],"vehicle":"walk","targetArrival":"{{$datetime iso8601 30 m}}"}
+
+### 31. Simulasi lokal saja. Jalankan manual_scenarios.py dengan normal, empty, quota, atau sabeb-down. Harapan: 200 satu item, 200 [], 429 + Retry-After 15, atau 503.
+GET {{lab}}/places?lat=0&lon=1
+
+### 32. Simulasi lokal saja. Restart dengan normal, routes-down, eta-denied, no-key, atau core-down. Harapan dan field ada di README.txt.
+POST {{lab}}/trip-options
+Authorization: Bearer demo-local
+Content-Type: application/json
+
+{"origin":[-6.9013,107.6582],"destination":[-6.9219415,107.6074435],"vehicle":"walk","targetArrival":"{{$datetime iso8601 4 h}}"}
+
+### 33. Jalur motor/mobil pembanding. Ulangi dengan @vehicle car lalu motorcycle. 200, cocokkan prediksi dengan kedua koordinat dan cek status sumber.
+POST {{integration}}/trip-options
+Authorization: Bearer {{login.response.body.$.token}}
+Content-Type: application/json
+
+{"origin":{{origin}},"destination":{{destination}},"vehicle":"{{vehicle}}","targetArrival":"{{$datetime iso8601 4 h}}"}
