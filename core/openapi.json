@@ -4,7 +4,7 @@
     "title": "OnTime API",
     "version": "1.1.0",
     "summary": "Rekomendasi waktu berangkat prediktif untuk perjalanan di perkotaan.",
-    "description": "Layanan inti **OnTime** (kelompok **Duo Trio**, K01, tema Smart City & Mobility, Tugas Besar II3160 TST × II3140 PWAM).\n\nOnTime menjawab pertanyaan **\"jam berapa saya harus berangkat?\"**. Untuk setiap slot keberangkatan 15 menit, sistem memprediksi lama perjalanan secara bertingkat: riwayat pribadi pengguna (`personal`), riwayat gabungan pengguna lain pada rute serupa (`collective`), lalu estimasi rute OSRM dengan faktor jam sibuk (`osrm`). Prediksi disesuaikan dengan prakiraan hujan dari Open-Meteo dan laporan macet/banjir pengguna. Hasil utamanya adalah `latestSafe` (jam berangkat paling lambat, sudah termasuk buffer 5 menit) dan `fastest` (durasi perjalanan tersingkat).\n\n**Konvensi**\n- Koordinat selalu `[latitude, longitude]` (WGS84 desimal).\n- Waktu memakai ISO 8601 dengan offset, misalnya `2026-12-02T07:00:00+07:00`. Jadwal rutin memakai WIB (Asia/Jakarta).\n- Semua error berbentuk `{\"error\": \"<pesan>\"}`.\n\n**Autentikasi**\n- Pengguna aplikasi: login di `/auth/login`, lalu kirim `Authorization: Bearer <token>`. Token berlaku 24 jam.\n- Kelompok lain (server ke server): kirim header `X-API-Key`. Satu API key per kelompok; berlaku untuk `POST /predict` dan `GET /conditions`. Minta API key ke kontak kelompok.\n\n**Batas pemanggilan:** 12 request/detik per alamat (burst 24). Lebih dari itu dibalas `429`.",
+    "description": "Layanan inti **OnTime** (kelompok **Duo Trio**, K01, tema Smart City & Mobility, Tugas Besar II3160 TST × II3140 PWAM).\n\nOnTime menjawab pertanyaan **\"jam berapa saya harus berangkat?\"**. Core mengevaluasi slot setiap 15 menit untuk mobil dan motor serta setiap menit untuk jalan kaki. Prediksi mengutamakan riwayat pribadi (personal), lalu riwayat gabungan (collective). Jika riwayat belum cukup, mobil dan motor memakai OSRM dengan faktor jam sibuk, sedangkan jalan kaki memakai walking_estimate. Prakiraan hujan dan laporan jalan memengaruhi estimasi mobil dan motor. Hasil utamanya adalah `latestSafe` (jam berangkat paling lambat, sudah termasuk buffer 5 menit) dan `fastest` (durasi perjalanan tersingkat).\n\n**Konvensi**\n- Koordinat selalu `[latitude, longitude]` (WGS84 desimal).\n- Waktu memakai ISO 8601 dengan offset, misalnya `2026-12-02T07:00:00+07:00`. Jadwal rutin memakai WIB (Asia/Jakarta).\n- Semua error berbentuk `{\"error\": \"<pesan>\"}`.\n\n**Autentikasi**\n- Pengguna aplikasi: login di `/auth/login`, lalu kirim `Authorization: Bearer <token>`. Token berlaku 24 jam.\n- Kelompok lain (server ke server): kirim header `X-API-Key`. Satu API key per kelompok; berlaku untuk `POST /predict` dan `GET /conditions`. Minta API key ke kontak kelompok.\n\n**Batas pemanggilan:** 12 request/detik per alamat (burst 24). Lebih dari itu dibalas `429`.",
     "contact": {
       "name": "Kelompok Duo Trio (K01)",
       "url": "https://github.com/naut1ka/DuoTrio-OnTime"
@@ -112,9 +112,10 @@
         "type": "string",
         "enum": [
           "motorcycle",
-          "car"
+          "car",
+          "walk"
         ],
-        "description": "Jenis kendaraan: `motorcycle` (motor) atau `car` (mobil)."
+        "description": "Mode perjalanan: motor (motorcycle), mobil (car), atau jalan kaki (walk)."
       },
       "Credentials": {
         "type": "object",
@@ -301,9 +302,10 @@
             "enum": [
               "personal",
               "collective",
-              "osrm"
+              "osrm",
+              "walking_estimate"
             ],
-            "description": "`personal` = riwayat pengguna sendiri; `collective` = riwayat gabungan pengguna lain; `osrm` = estimasi rute + faktor jam sibuk."
+            "description": "personal dan collective memakai riwayat perjalanan. Jika riwayat belum cukup, mobil dan motor memakai osrm, sedangkan jalan kaki memakai walking_estimate."
           },
           "confidence": {
             "type": "string",
@@ -631,7 +633,7 @@
             "PartnerKey": []
           }
         ],
-        "description": "Menghitung prediksi untuk 13 slot keberangkatan (per 15 menit) sebelum target tiba. `targetArrival` harus di masa depan dan paling lambat 7 hari lagi.",
+        "description": "Mengevaluasi slot keberangkatan yang belum lewat dalam jendela tiga jam sebelum target, setiap 15 menit untuk mobil/motor dan setiap menit untuk jalan kaki. targetArrival harus di masa depan dan paling lambat tujuh hari lagi. Tanpa riwayat yang cukup, estimasi jalan kaki menggunakan jarak garis lurus dikali 1,25 pada kecepatan 4,5 km/jam. latestSafe dan fastest bernilai null jika tidak ada slot aman dengan buffer lima menit.",
         "requestBody": {
           "required": true,
           "content": {

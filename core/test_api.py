@@ -10,6 +10,22 @@ import app as backend
 
 
 class Flow(unittest.TestCase):
+    def test_walk_to_bus_stop_without_routing_service(self):
+        client = backend.app.test_client()
+        target = datetime.now(backend.WIB) + timedelta(minutes=14)
+        payload = dict(origin=[-6.89, 107.61], destination=[-6.89, 107.612],
+                       vehicle='walk', targetArrival=target.isoformat())
+        with patch('prediction.fetch') as fetch:
+            response = client.post('/api/predict', headers={'X-API-Key': 'b' * 32}, json=payload)
+        self.assertEqual(response.status_code, 200)
+        self.assertGreater(len(response.json['slots']), 10)
+        best = response.json['latestSafe']
+        self.assertEqual(best['source'], 'walking_estimate')
+        self.assertEqual(best['durationMinutes'], 4)
+        self.assertFalse(best['weatherAvailable'])
+        self.assertLessEqual(datetime.fromisoformat(best['departure']) + timedelta(minutes=9), target)
+        fetch.assert_not_called()
+
     def test_favorites_are_private_and_plans_keep_their_coordinates(self):
         client = backend.app.test_client()
         auth = {}

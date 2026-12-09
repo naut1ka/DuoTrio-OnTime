@@ -1,0 +1,12 @@
+{
+  "name": "duotrio-ontime-docs",
+  "main": "cloudflare-docs/worker.js",
+  "compatibility_date": "2025-01-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    { "pattern": "duotrio.stei.fun/api/docs", "zone_name": "stei.fun" },
+    { "pattern": "duotrio.stei.fun/api/docs/", "zone_name": "stei.fun" },
+    { "pattern": "duotrio.stei.fun/api/openapi.json", "zone_name": "stei.fun" }
+  ]
+}

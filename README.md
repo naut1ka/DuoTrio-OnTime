@@ -16,6 +16,12 @@ Pada deployment publik, request HTTPS masuk melalui Cloudflare Tunnel, diteruska
 | [Gateway](gateway/nginx.conf) | Penerusan request ke core dan pembatasan laju request |
 | [Docker Compose](docker-compose.yml) | Menjalankan core, gateway, tunnel opsional, dan volume database |
 
+## Integrasi Sabeb dan Bis.In
+
+Core OnTime berjalan di STB. Layanan [integrasi](integration/app.py) berjalan di laptop atau VM dengan Compose terpisah. APK memakai dua URL HTTPS. Pengguna memilih destinasi Sabeb, melihat prediksi OnTime dan rute langsung Bis.In, lalu dapat menghitung waktu berjalan ke halte naik. ETA Bis.In adalah estimasi kedatangan bus di halte naik.
+
+Contoh request untuk menguji kedua layanan tersedia di [koleksi REST Client](integration/uji.http).
+
 ## Mulai cepat
 
 Siapkan Docker dengan plugin Compose. Python 3 diperlukan untuk membuat secret dan menjalankan tes di luar Docker. Jalankan perintah berikut dari direktori repositori. Jika `.env` sudah ada, lanjutkan langsung ke penyesuaian isinya.
@@ -51,6 +57,23 @@ Cek [health endpoint](http://127.0.0.1:8080/api/health) dari mesin yang menjalan
 
 ## Kontrak API
 
+### Dokumentasi saat STB offline
+
+[Cloudflare Worker](cloudflare-docs/worker.js) menyajikan Swagger UI dan OpenAPI JSON langsung dari berkas di repositori. Gunakan akun Cloudflare yang memiliki akses deploy Workers dan mengatur route pada zona `stei.fun`. Pertahankan record DNS proxied untuk `duotrio.stei.fun` yang sudah dipakai tunnel. Dari direktori proyek, jalankan:
+
+```bash
+npx wrangler login
+npx wrangler deploy --config wrangler.docs.jsonc
+```
+
+Konfigurasi Worker mencakup `/api/docs`, `/api/docs/`, dan `/api/openapi.json`. Setelah deploy, cek [Swagger UI publik](https://duotrio.stei.fun/api/docs) dan [OpenAPI JSON publik](https://duotrio.stei.fun/api/openapi.json). Request API seperti login dan prediksi tetap melewati STB, sehingga **Try it out** untuk operasi tersebut memerlukan backend aktif. Deploy ulang Worker setiap kali kontrak OpenAPI atau halaman Swagger berubah.
+
+### Menggunakan Swagger UI
+
+Buka [Swagger UI](http://127.0.0.1:8080/api/docs) untuk membaca dokumentasi dan mencoba endpoint langsung melalui **Try it out**. Pada deployment publik, buka `https://<hostname-on-time>/api/docs`. Swagger UI memuat aset dari jsDelivr di browser dan memakai kontrak dari server OnTime yang sama.
+
+Jalankan `POST /auth/login`, salin nilai `token` dari respons, lalu klik **Authorize** dan masukkan token pada skema **Bearer**. Untuk mencoba endpoint mitra, isi API key di skema **PartnerKey**.
+
 Base URL lokal adalah `http://127.0.0.1:8080/api`. Gunakan [OpenAPI 3.1](core/openapi.json) untuk integrasi atau impor ke Postman. Saat layanan berjalan, kontrak juga tersedia melalui `GET /api/openapi.json`. Contoh alur request ada di [`api.http`](api.http).
 
 - Pakai `Content-Type: application/json` untuk request dengan body JSON.
@@ -83,13 +106,19 @@ Semua path di tabel relatif terhadap base URL tersebut.
 
 ## Cara kerja prediksi
 
-Untuk target sampai tujuh hari ke depan, core menilai slot 15 menit yang belum lewat dalam rentang sekitar tiga jam sebelum target. Riwayat dikelompokkan berdasarkan zona asal dan tujuan, jenis kendaraan, hari dalam minggu, serta slot WIB. Zona dibentuk dengan pembulatan koordinat sampai dua desimal.
+Untuk mobil dan motor dengan target sampai tujuh hari ke depan, core menilai slot 15 menit yang belum lewat dalam rentang sekitar tiga jam sebelum target. Riwayat dikelompokkan berdasarkan zona asal dan tujuan, jenis kendaraan, hari dalam minggu, serta slot WIB. Zona dibentuk dengan pembulatan koordinat sampai dua desimal.
 
 | Urutan | Sumber `source` | Durasi dasar |
 | --- | --- | --- |
 | 1 | `personal` | Median dari minimal tiga perjalanan yang cocok milik pengguna |
 | 2 | `collective` | Median dari minimal tiga perjalanan yang cocok dari seluruh akun |
 | 3 | `osrm` | Estimasi rute OSRM dengan profil `driving`, termasuk pendekatan awal untuk motor |
+
+Mode `walk` memakai riwayat jalan kaki bila tersedia dan mengevaluasi
+keberangkatan setiap menit. Saat riwayat belum cukup, `walking_estimate`
+menggunakan jarak garis lurus dikali 1,25 dengan kecepatan 4,5 km/jam.
+Gunakan koordinat halte naik sebagai tujuan untuk memperkirakan waktu berjalan
+ke halte. `targetArrival` adalah jam ingin tiba di halte.
 
 Untuk sumber OSRM, core menerapkan faktor jam sibuk 1,3 pada hari kerja pukul 07.00–08.59 dan 16.00–18.59 WIB. Prakiraan presipitasi Open-Meteo diperiksa di titik asal pada jam keberangkatan. Jika ada presipitasi, penyesuaiannya tiga menit untuk mobil dan lima menit untuk motor. Laporan jalan aktif di sekitar asal atau tujuan menambah lima menit selama laporan masih berlaku. Pengecekan laporan memakai jarak koordinat hingga 0,01 derajat pada masing-masing sumbu.
 
@@ -142,4 +171,4 @@ Get-Content -Raw seed_prediction_demo.py | docker compose exec -T core python - 
    docker compose logs --tail 80 core gateway tunnel
    ```
 
-3. Uji `/api/health` dan `POST /api/predict` dari jaringan lain melalui hostname HTTPS kelompok. `https://ontime.stei.fun/api` adalah URL target deployment. Buat akun uji di STB melalui endpoint register, lalu cek akses mitra dengan API key yang dikonfigurasi sebelum mendaftarkan URL aktif di API Registry.
+3. Uji `/api/health` dan `POST /api/predict` dari jaringan lain melalui hostname HTTPS kelompok. `https://duotrio.stei.fun/api` adalah URL target deployment. Buat akun uji di STB melalui endpoint register, lalu cek akses mitra dengan API key yang dikonfigurasi sebelum mendaftarkan URL aktif di API Registry.

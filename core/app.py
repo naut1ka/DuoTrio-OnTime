@@ -219,8 +219,8 @@ def edit_favorite(place_id):
 def route(d):
     a, b = point(d.get('origin')), point(d.get('destination'))
     vehicle = d.get('vehicle')
-    if vehicle not in ('car', 'motorcycle'):
-        abort(400, 'vehicle must be car or motorcycle')
+    if vehicle not in ('car', 'motorcycle', 'walk'):
+        abort(400, 'vehicle must be car, motorcycle or walk')
     return a, b, vehicle
 
 

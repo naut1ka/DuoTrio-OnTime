@@ -1,0 +1,12 @@
+name: ontime-integration
+services:
+  integration:
+    build: .
+    ports:
+      - "127.0.0.1:8081:8081"
+    environment:
+      ONTIME_BASE_URL: ${ONTIME_BASE_URL:-https://duotrio.stei.fun/api}
+      SABEB_BASE_URL: ${SABEB_BASE_URL:-https://sabeb.stei.fun/api}
+      BISIN_BASE_URL: ${BISIN_BASE_URL:-https://bisin.stei.fun/api}
+      BISIN_API_KEY: ${BISIN_API_KEY:-}
+    restart: unless-stopped
