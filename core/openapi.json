@@ -2,58 +2,140 @@
   "openapi": "3.1.0",
   "info": {
     "title": "OnTime API",
-    "version": "1.0.0",
-    "description": "Coordinate arrays are [latitude, longitude]. Use Asia/Jakarta for local schedules. One API key per partner group. Login tokens expire in 24 hours."
+    "version": "1.1.0",
+    "summary": "Rekomendasi waktu berangkat prediktif untuk perjalanan di perkotaan.",
+    "description": "Layanan inti **OnTime** (kelompok **Duo Trio**, K01, tema Smart City & Mobility, Tugas Besar II3160 TST × II3140 PWAM).\n\nOnTime menjawab pertanyaan **\"jam berapa saya harus berangkat?\"**. Core mengevaluasi slot setiap 15 menit untuk mobil dan motor serta setiap menit untuk jalan kaki. Prediksi mengutamakan riwayat pribadi (personal), lalu riwayat gabungan (collective). Jika riwayat belum cukup, mobil dan motor memakai OSRM dengan faktor jam sibuk, sedangkan jalan kaki memakai walking_estimate. Prakiraan hujan dan laporan jalan memengaruhi estimasi mobil dan motor. Hasil utamanya adalah `latestSafe` (jam berangkat paling lambat, sudah termasuk buffer 5 menit) dan `fastest` (durasi perjalanan tersingkat).\n\n**Konvensi**\n- Koordinat selalu `[latitude, longitude]` (WGS84 desimal).\n- Waktu memakai ISO 8601 dengan offset, misalnya `2026-12-02T07:00:00+07:00`. Jadwal rutin memakai WIB (Asia/Jakarta).\n- Semua error berbentuk `{\"error\": \"<pesan>\"}`.\n\n**Autentikasi**\n- Pengguna aplikasi: login di `/auth/login`, lalu kirim `Authorization: Bearer <token>`. Token berlaku 24 jam.\n- Kelompok lain (server ke server): kirim header `X-API-Key`. Satu API key per kelompok; berlaku untuk `POST /predict` dan `GET /conditions`. Minta API key ke kontak kelompok.\n\n**Batas pemanggilan:** 12 request/detik per alamat (burst 24). Lebih dari itu dibalas `429`.",
+    "contact": {
+      "name": "Kelompok Duo Trio (K01)",
+      "url": "https://github.com/naut1ka/DuoTrio-OnTime"
+    }
   },
   "servers": [
     {
-      "url": "/api"
+      "url": "https://duotrio.stei.fun/api",
+      "description": "Produksi (STB) via Cloudflare Tunnel"
+    },
+    {
+      "url": "/api",
+      "description": "Server yang sedang dibuka (relatif)"
+    },
+    {
+      "url": "http://localhost:8080/api",
+      "description": "Lokal (docker compose)"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Sistem",
+      "description": "Cek status layanan dan kontrak API."
+    },
+    {
+      "name": "Autentikasi",
+      "description": "Daftar akun dan login untuk mendapatkan token Bearer (JWT)."
+    },
+    {
+      "name": "Prediksi",
+      "description": "Rekomendasi jam berangkat. Bisa dipakai pengguna (Bearer) maupun kelompok lain (X-API-Key)."
+    },
+    {
+      "name": "Tempat Favorit",
+      "description": "Lokasi tersimpan milik pengguna (Kos, Kampus, Kantor) untuk asal dan tujuan."
+    },
+    {
+      "name": "Rencana Perjalanan",
+      "description": "Rencana rutin (berulang per hari) dan sekali jalan milik pengguna."
+    },
+    {
+      "name": "Perjalanan",
+      "description": "Merekam durasi perjalanan aktual (Mulai → Sampai) sebagai bahan prediksi berikutnya."
+    },
+    {
+      "name": "Kondisi Jalan",
+      "description": "Laporan macet atau banjir dari pengguna. Laporan berlaku 2 jam."
+    },
+    {
+      "name": "Pengingat",
+      "description": "Mendaftarkan perangkat untuk notifikasi pengingat berangkat (Expo Push)."
     }
   ],
   "components": {
+    "securitySchemes": {
+      "Bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Token dari `POST /auth/login`. Berlaku 24 jam."
+      },
+      "PartnerKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-API-Key",
+        "description": "API key untuk kelompok lain (minimal 32 karakter)."
+      }
+    },
     "schemas": {
-      "Slot": {
+      "Error": {
         "type": "object",
-        "properties": {
-          "departure": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "durationMinutes": {
-            "type": "integer"
-          },
-          "source": {
-            "type": "string",
-            "enum": [
-              "personal",
-              "collective",
-              "osrm",
-              "walking_estimate"
-            ]
-          },
-          "confidence": {
-            "type": "string",
-            "enum": [
-              "high",
-              "medium",
-              "low"
-            ]
-          },
-          "weatherAvailable": {
-            "type": "boolean"
-          },
-          "meetsTarget": {
-            "type": "boolean"
-          }
-        },
         "required": [
-          "departure",
-          "durationMinutes",
-          "source",
-          "confidence",
-          "weatherAvailable",
-          "meetsTarget"
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Pesan kesalahan"
+          }
+        }
+      },
+      "Coordinate": {
+        "type": "array",
+        "description": "Koordinat `[latitude, longitude]`.",
+        "minItems": 2,
+        "maxItems": 2,
+        "prefixItems": [
+          {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          }
+        ],
+        "example": [
+          -6.8915,
+          107.6107
         ]
+      },
+      "Vehicle": {
+        "type": "string",
+        "enum": [
+          "motorcycle",
+          "car",
+          "walk"
+        ],
+        "description": "Mode perjalanan: motor (motorcycle), mobil (car), atau jalan kaki (walk)."
+      },
+      "Credentials": {
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "description": "Harus mengandung `@`; disimpan dalam huruf kecil."
+          },
+          "password": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 256,
+            "description": "Minimal 8 karakter saat daftar."
+          }
+        }
       },
       "FavoriteInput": {
         "type": "object",
@@ -66,36 +148,121 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 80,
-            "example": "Kos"
+            "example": "Kampus ITB"
           },
           "location": {
-            "type": "array",
-            "description": "[latitude, longitude]",
-            "minItems": 2,
-            "maxItems": 2,
-            "prefixItems": [
-              {
-                "type": "number",
-                "minimum": -90,
-                "maximum": 90
-              },
-              {
-                "type": "number",
-                "minimum": -180,
-                "maximum": 180
-              }
-            ],
-            "example": [
-              -6.8893,
-              107.6101
-            ]
+            "$ref": "#/components/schemas/Coordinate"
           }
         }
       },
       "Favorite": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "location"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "location": {
+            "$ref": "#/components/schemas/Coordinate"
+          }
+        }
+      },
+      "RoutinePlan": {
+        "type": "object",
+        "title": "Rencana rutin",
+        "required": [
+          "kind",
+          "origin",
+          "destination",
+          "vehicle",
+          "weekdays",
+          "arrivalTime"
+        ],
+        "properties": {
+          "kind": {
+            "const": "routine"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Coordinate"
+          },
+          "destination": {
+            "$ref": "#/components/schemas/Coordinate"
+          },
+          "vehicle": {
+            "$ref": "#/components/schemas/Vehicle"
+          },
+          "weekdays": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 7
+            },
+            "description": "Hari aktif ISO: 1 = Senin … 7 = Minggu."
+          },
+          "arrivalTime": {
+            "type": "string",
+            "pattern": "^\\d{2}:\\d{2}$",
+            "description": "Target tiba `HH:MM` WIB.",
+            "example": "07:00"
+          }
+        }
+      },
+      "OncePlan": {
+        "type": "object",
+        "title": "Rencana sekali jalan",
+        "required": [
+          "kind",
+          "origin",
+          "destination",
+          "vehicle",
+          "targetArrival"
+        ],
+        "properties": {
+          "kind": {
+            "const": "once"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Coordinate"
+          },
+          "destination": {
+            "$ref": "#/components/schemas/Coordinate"
+          },
+          "vehicle": {
+            "$ref": "#/components/schemas/Vehicle"
+          },
+          "targetArrival": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Target tiba, ISO 8601 dengan offset."
+          }
+        }
+      },
+      "PlanInput": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/RoutinePlan"
+          },
+          {
+            "$ref": "#/components/schemas/OncePlan"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "kind"
+        }
+      },
+      "Plan": {
         "allOf": [
           {
-            "$ref": "#/components/schemas/FavoriteInput"
+            "$ref": "#/components/schemas/PlanInput"
           },
           {
             "type": "object",
@@ -109,28 +276,156 @@
             }
           }
         ]
-      }
-    },
-    "securitySchemes": {
-      "Bearer": {
-        "type": "http",
-        "scheme": "bearer",
-        "bearerFormat": "JWT"
       },
-      "PartnerKey": {
-        "type": "apiKey",
-        "in": "header",
-        "name": "X-API-Key"
+      "Slot": {
+        "type": "object",
+        "required": [
+          "departure",
+          "durationMinutes",
+          "source",
+          "confidence",
+          "weatherAvailable",
+          "meetsTarget"
+        ],
+        "properties": {
+          "departure": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Jam berangkat slot ini."
+          },
+          "durationMinutes": {
+            "type": "integer",
+            "description": "Perkiraan lama perjalanan (menit)."
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "personal",
+              "collective",
+              "osrm",
+              "walking_estimate"
+            ],
+            "description": "personal dan collective memakai riwayat perjalanan. Jika riwayat belum cukup, mobil dan motor memakai osrm, sedangkan jalan kaki memakai walking_estimate."
+          },
+          "confidence": {
+            "type": "string",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "description": "Tingkat keyakinan prediksi."
+          },
+          "weatherAvailable": {
+            "type": "boolean",
+            "description": "`false` jika data cuaca tidak tersedia untuk slot ini."
+          },
+          "meetsTarget": {
+            "type": "boolean",
+            "description": "`true` jika berangkat di slot ini masih tiba sebelum target (termasuk buffer)."
+          }
+        },
+        "example": {
+          "departure": "2026-12-02T06:45:00+07:00",
+          "durationMinutes": 8,
+          "source": "osrm",
+          "confidence": "low",
+          "weatherAvailable": true,
+          "meetsTarget": true
+        }
+      },
+      "Prediction": {
+        "type": "object",
+        "required": [
+          "targetArrival",
+          "bufferMinutes",
+          "slots",
+          "latestSafe",
+          "fastest"
+        ],
+        "properties": {
+          "targetArrival": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "bufferMinutes": {
+            "type": "integer",
+            "example": 5
+          },
+          "slots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Slot"
+            }
+          },
+          "latestSafe": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Slot"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Jam berangkat paling lambat yang masih memenuhi target. `null` jika tidak ada."
+          },
+          "fastest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Slot"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Slot dengan durasi perjalanan tersingkat."
+          }
+        }
+      },
+      "Condition": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "lat": {
+            "type": "number"
+          },
+          "lon": {
+            "type": "number"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "traffic",
+              "flood"
+            ]
+          },
+          "expires": {
+            "type": "integer",
+            "description": "Waktu kedaluwarsa laporan (Unix epoch detik)."
+          }
+        }
       }
     }
   },
+  "security": [
+    {
+      "Bearer": []
+    }
+  ],
   "paths": {
     "/health": {
       "get": {
+        "tags": [
+          "Sistem"
+        ],
+        "summary": "Cek layanan hidup",
+        "operationId": "health",
         "security": [],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Layanan dan database berjalan",
             "content": {
               "application/json": {
                 "schema": {
@@ -142,29 +437,11 @@
                     "service": {
                       "type": "string"
                     }
-                  },
-                  "required": [
-                    "status",
-                    "service"
-                  ]
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Request failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ]
+                  }
+                },
+                "example": {
+                  "status": "ok",
+                  "service": "ontime"
                 }
               }
             }
@@ -174,32 +451,20 @@
     },
     "/openapi.json": {
       "get": {
+        "tags": [
+          "Sistem"
+        ],
+        "summary": "Kontrak API (OpenAPI)",
+        "operationId": "contract",
         "security": [],
+        "description": "Spesifikasi OpenAPI yang ditampilkan halaman ini. Dapat diimpor ke Postman.",
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Dokumen OpenAPI",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Request failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ]
                 }
               }
             }
@@ -209,10 +474,29 @@
     },
     "/auth/register": {
       "post": {
+        "tags": [
+          "Autentikasi"
+        ],
+        "summary": "Daftar akun baru",
+        "operationId": "register",
         "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Credentials"
+              },
+              "example": {
+                "email": "demo@example.org",
+                "password": "rahasia123"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
-            "description": "Success",
+            "description": "Akun dibuat",
             "content": {
               "application/json": {
                 "schema": {
@@ -221,53 +505,37 @@
                     "id": {
                       "type": "integer"
                     }
-                  },
-                  "required": [
-                    "id"
-                  ]
+                  }
+                },
+                "example": {
+                  "id": 1
                 }
               }
             }
           },
-          "default": {
-            "description": "Request failed",
+          "400": {
+            "description": "Email tidak valid atau password kurang dari 8 karakter",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ]
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Minimum password length is 8"
                 }
               }
             }
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "email": {
-                    "type": "string"
-                  },
-                  "password": {
-                    "type": "string",
-                    "maxLength": 256,
-                    "minLength": 8
-                  }
+          },
+          "409": {
+            "description": "Email sudah terdaftar",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 },
-                "required": [
-                  "email",
-                  "password"
-                ]
+                "example": {
+                  "error": "Email already registered"
+                }
               }
             }
           }
@@ -276,10 +544,30 @@
     },
     "/auth/login": {
       "post": {
+        "tags": [
+          "Autentikasi"
+        ],
+        "summary": "Login dan dapatkan token",
+        "operationId": "login",
         "security": [],
+        "description": "Salin nilai `token` ke tombol **Authorize** (Bearer) untuk mencoba endpoint lain.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Credentials"
+              },
+              "example": {
+                "email": "demo@example.org",
+                "password": "rahasia123"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Login berhasil",
             "content": {
               "application/json": {
                 "schema": {
@@ -289,1013 +577,54 @@
                       "type": "string"
                     },
                     "expiresIn": {
-                      "type": "integer"
+                      "type": "integer",
+                      "description": "Masa berlaku token (detik)"
                     }
-                  },
-                  "required": [
-                    "token",
-                    "expiresIn"
-                  ]
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Request failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ]
-                }
-              }
-            }
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "email": {
-                    "type": "string"
-                  },
-                  "password": {
-                    "type": "string",
-                    "maxLength": 256
                   }
                 },
-                "required": [
-                  "email",
-                  "password"
-                ]
-              }
-            }
-          }
-        }
-      }
-    },
-    "/plans": {
-      "get": {
-        "security": [
-          {
-            "Bearer": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "allOf": [
-                          {
-                            "oneOf": [
-                              {
-                                "type": "object",
-                                "properties": {
-                                  "origin": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "number"
-                                    },
-                                    "minItems": 2,
-                                    "maxItems": 2,
-                                    "description": "[lat, lon]"
-                                  },
-                                  "destination": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "number"
-                                    },
-                                    "minItems": 2,
-                                    "maxItems": 2,
-                                    "description": "[lat, lon]"
-                                  },
-                                  "vehicle": {
-                                    "type": "string",
-                                    "enum": [
-                                      "car",
-                                      "motorcycle",
-                                      "walk"
-                                    ]
-                                  },
-                                  "kind": {
-                                    "const": "once"
-                                  },
-                                  "targetArrival": {
-                                    "type": "string",
-                                    "format": "date-time"
-                                  }
-                                },
-                                "required": [
-                                  "origin",
-                                  "destination",
-                                  "vehicle",
-                                  "kind",
-                                  "targetArrival"
-                                ]
-                              },
-                              {
-                                "type": "object",
-                                "properties": {
-                                  "origin": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "number"
-                                    },
-                                    "minItems": 2,
-                                    "maxItems": 2,
-                                    "description": "[lat, lon]"
-                                  },
-                                  "destination": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "number"
-                                    },
-                                    "minItems": 2,
-                                    "maxItems": 2,
-                                    "description": "[lat, lon]"
-                                  },
-                                  "vehicle": {
-                                    "type": "string",
-                                    "enum": [
-                                      "car",
-                                      "motorcycle",
-                                      "walk"
-                                    ]
-                                  },
-                                  "kind": {
-                                    "const": "routine"
-                                  },
-                                  "weekdays": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "integer"
-                                    }
-                                  },
-                                  "arrivalTime": {
-                                    "type": "string"
-                                  }
-                                },
-                                "required": [
-                                  "origin",
-                                  "destination",
-                                  "vehicle",
-                                  "kind",
-                                  "weekdays",
-                                  "arrivalTime"
-                                ]
-                              }
-                            ]
-                          },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "id": {
-                                "type": "integer"
-                              }
-                            },
-                            "required": [
-                              "id"
-                            ]
-                          }
-                        ]
-                      }
-                    }
-                  },
-                  "required": [
-                    "items"
-                  ]
+                "example": {
+                  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+                  "expiresIn": 86400
                 }
               }
             }
           },
-          "default": {
-            "description": "Request failed",
+          "400": {
+            "description": "Format email atau password tidak valid",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ]
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "security": [
-          {
-            "Bearer": []
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "allOf": [
-                    {
-                      "oneOf": [
-                        {
-                          "type": "object",
-                          "properties": {
-                            "origin": {
-                              "type": "array",
-                              "items": {
-                                "type": "number"
-                              },
-                              "minItems": 2,
-                              "maxItems": 2,
-                              "description": "[lat, lon]"
-                            },
-                            "destination": {
-                              "type": "array",
-                              "items": {
-                                "type": "number"
-                              },
-                              "minItems": 2,
-                              "maxItems": 2,
-                              "description": "[lat, lon]"
-                            },
-                            "vehicle": {
-                              "type": "string",
-                              "enum": [
-                                "car",
-                                "motorcycle",
-                                "walk"
-                              ]
-                            },
-                            "kind": {
-                              "const": "once"
-                            },
-                            "targetArrival": {
-                              "type": "string",
-                              "format": "date-time"
-                            }
-                          },
-                          "required": [
-                            "origin",
-                            "destination",
-                            "vehicle",
-                            "kind",
-                            "targetArrival"
-                          ]
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "origin": {
-                              "type": "array",
-                              "items": {
-                                "type": "number"
-                              },
-                              "minItems": 2,
-                              "maxItems": 2,
-                              "description": "[lat, lon]"
-                            },
-                            "destination": {
-                              "type": "array",
-                              "items": {
-                                "type": "number"
-                              },
-                              "minItems": 2,
-                              "maxItems": 2,
-                              "description": "[lat, lon]"
-                            },
-                            "vehicle": {
-                              "type": "string",
-                              "enum": [
-                                "car",
-                                "motorcycle",
-                                "walk"
-                              ]
-                            },
-                            "kind": {
-                              "const": "routine"
-                            },
-                            "weekdays": {
-                              "type": "array",
-                              "items": {
-                                "type": "integer"
-                              }
-                            },
-                            "arrivalTime": {
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "origin",
-                            "destination",
-                            "vehicle",
-                            "kind",
-                            "weekdays",
-                            "arrivalTime"
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "id": {
-                          "type": "integer"
-                        }
-                      },
-                      "required": [
-                        "id"
-                      ]
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Request failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ]
-                }
-              }
-            }
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "oneOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "origin": {
-                        "type": "array",
-                        "items": {
-                          "type": "number"
-                        },
-                        "minItems": 2,
-                        "maxItems": 2,
-                        "description": "[lat, lon]"
-                      },
-                      "destination": {
-                        "type": "array",
-                        "items": {
-                          "type": "number"
-                        },
-                        "minItems": 2,
-                        "maxItems": 2,
-                        "description": "[lat, lon]"
-                      },
-                      "vehicle": {
-                        "type": "string",
-                        "enum": [
-                          "car",
-                          "motorcycle",
-                          "walk"
-                        ]
-                      },
-                      "kind": {
-                        "const": "once"
-                      },
-                      "targetArrival": {
-                        "type": "string",
-                        "format": "date-time"
-                      }
-                    },
-                    "required": [
-                      "origin",
-                      "destination",
-                      "vehicle",
-                      "kind",
-                      "targetArrival"
-                    ]
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "origin": {
-                        "type": "array",
-                        "items": {
-                          "type": "number"
-                        },
-                        "minItems": 2,
-                        "maxItems": 2,
-                        "description": "[lat, lon]"
-                      },
-                      "destination": {
-                        "type": "array",
-                        "items": {
-                          "type": "number"
-                        },
-                        "minItems": 2,
-                        "maxItems": 2,
-                        "description": "[lat, lon]"
-                      },
-                      "vehicle": {
-                        "type": "string",
-                        "enum": [
-                          "car",
-                          "motorcycle",
-                          "walk"
-                        ]
-                      },
-                      "kind": {
-                        "const": "routine"
-                      },
-                      "weekdays": {
-                        "type": "array",
-                        "items": {
-                          "type": "integer"
-                        }
-                      },
-                      "arrivalTime": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "origin",
-                      "destination",
-                      "vehicle",
-                      "kind",
-                      "weekdays",
-                      "arrivalTime"
-                    ]
-                  }
-                ]
-              }
-            }
-          }
-        }
-      }
-    },
-    "/plans/{id}": {
-      "put": {
-        "security": [
-          {
-            "Bearer": []
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Success"
-          },
-          "default": {
-            "description": "Request failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ]
-                }
-              }
-            }
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "oneOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "origin": {
-                        "type": "array",
-                        "items": {
-                          "type": "number"
-                        },
-                        "minItems": 2,
-                        "maxItems": 2,
-                        "description": "[lat, lon]"
-                      },
-                      "destination": {
-                        "type": "array",
-                        "items": {
-                          "type": "number"
-                        },
-                        "minItems": 2,
-                        "maxItems": 2,
-                        "description": "[lat, lon]"
-                      },
-                      "vehicle": {
-                        "type": "string",
-                        "enum": [
-                          "car",
-                          "motorcycle",
-                          "walk"
-                        ]
-                      },
-                      "kind": {
-                        "const": "once"
-                      },
-                      "targetArrival": {
-                        "type": "string",
-                        "format": "date-time"
-                      }
-                    },
-                    "required": [
-                      "origin",
-                      "destination",
-                      "vehicle",
-                      "kind",
-                      "targetArrival"
-                    ]
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "origin": {
-                        "type": "array",
-                        "items": {
-                          "type": "number"
-                        },
-                        "minItems": 2,
-                        "maxItems": 2,
-                        "description": "[lat, lon]"
-                      },
-                      "destination": {
-                        "type": "array",
-                        "items": {
-                          "type": "number"
-                        },
-                        "minItems": 2,
-                        "maxItems": 2,
-                        "description": "[lat, lon]"
-                      },
-                      "vehicle": {
-                        "type": "string",
-                        "enum": [
-                          "car",
-                          "motorcycle",
-                          "walk"
-                        ]
-                      },
-                      "kind": {
-                        "const": "routine"
-                      },
-                      "weekdays": {
-                        "type": "array",
-                        "items": {
-                          "type": "integer"
-                        }
-                      },
-                      "arrivalTime": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "origin",
-                      "destination",
-                      "vehicle",
-                      "kind",
-                      "weekdays",
-                      "arrivalTime"
-                    ]
-                  }
-                ]
-              }
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer"
-            }
-          }
-        ]
-      },
-      "delete": {
-        "security": [
-          {
-            "Bearer": []
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Success"
-          },
-          "default": {
-            "description": "Request failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ]
-                }
-              }
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer"
-            }
-          }
-        ]
-      }
-    },
-    "/trips/start": {
-      "post": {
-        "security": [
-          {
-            "Bearer": []
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "id": {
-                      "type": "integer"
-                    }
-                  },
-                  "required": [
-                    "id"
-                  ]
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "An active trip already exists. The ID can be used to finish it.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    },
-                    "id": {
-                      "type": "integer"
-                    }
-                  },
-                  "required": [
-                    "error",
-                    "id"
-                  ]
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Request failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ]
-                }
-              }
-            }
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "origin": {
-                    "type": "array",
-                    "items": {
-                      "type": "number"
-                    },
-                    "minItems": 2,
-                    "maxItems": 2,
-                    "description": "[lat, lon]"
-                  },
-                  "destination": {
-                    "type": "array",
-                    "items": {
-                      "type": "number"
-                    },
-                    "minItems": 2,
-                    "maxItems": 2,
-                    "description": "[lat, lon]"
-                  },
-                  "vehicle": {
-                    "type": "string",
-                    "enum": [
-                      "car",
-                      "motorcycle",
-                      "walk"
-                    ]
-                  }
+                  "$ref": "#/components/schemas/Error"
                 },
-                "required": [
-                  "origin",
-                  "destination",
-                  "vehicle"
-                ]
-              }
-            }
-          }
-        }
-      }
-    },
-    "/trips/{id}/finish": {
-      "post": {
-        "security": [
-          {
-            "Bearer": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "durationSeconds": {
-                      "type": "integer"
-                    }
-                  },
-                  "required": [
-                    "durationSeconds"
-                  ]
+                "example": {
+                  "error": "Invalid email or password"
                 }
               }
             }
           },
-          "default": {
-            "description": "Request failed",
+          "401": {
+            "description": "Email atau password salah",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ]
-                }
-              }
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer"
-            }
-          }
-        ],
-        "description": "Repeatable. Server timestamps determine actual duration."
-      }
-    },
-    "/conditions": {
-      "post": {
-        "security": [
-          {
-            "Bearer": []
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "id": {
-                      "type": "integer"
-                    }
-                  },
-                  "required": [
-                    "id"
-                  ]
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Request failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ]
-                }
-              }
-            }
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "location": {
-                    "type": "array",
-                    "items": {
-                      "type": "number"
-                    },
-                    "minItems": 2,
-                    "maxItems": 2,
-                    "description": "[lat, lon]"
-                  },
-                  "kind": {
-                    "type": "string",
-                    "enum": [
-                      "traffic",
-                      "flood"
-                    ]
-                  }
+                  "$ref": "#/components/schemas/Error"
                 },
-                "required": [
-                  "location",
-                  "kind"
-                ]
+                "example": {
+                  "error": "Invalid credentials"
+                }
               }
             }
           }
         }
-      },
-      "get": {
-        "security": [
-          {
-            "Bearer": []
-          },
-          {
-            "PartnerKey": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "id": {
-                            "type": "integer"
-                          },
-                          "lat": {
-                            "type": "number"
-                          },
-                          "lon": {
-                            "type": "number"
-                          },
-                          "kind": {
-                            "type": "string"
-                          },
-                          "expires": {
-                            "type": "integer"
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "lat",
-                          "lon",
-                          "kind",
-                          "expires"
-                        ]
-                      }
-                    }
-                  },
-                  "required": [
-                    "items"
-                  ]
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Request failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ]
-                }
-              }
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "lat",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "lon",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "description": "Active reports within 0.01 degrees of the query point. expires is Unix time in seconds."
       }
     },
     "/predict": {
       "post": {
+        "tags": [
+          "Prediksi"
+        ],
+        "summary": "Rekomendasi jam berangkat",
+        "operationId": "predict",
         "security": [
           {
             "Bearer": []
@@ -1304,122 +633,34 @@
             "PartnerKey": []
           }
         ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "targetArrival": {
-                      "type": "string",
-                      "format": "date-time"
-                    },
-                    "slots": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Slot"
-                      }
-                    },
-                    "latestSafe": {
-                      "anyOf": [
-                        {
-                          "$ref": "#/components/schemas/Slot"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "fastest": {
-                      "anyOf": [
-                        {
-                          "$ref": "#/components/schemas/Slot"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "bufferMinutes": {
-                      "type": "integer"
-                    }
-                  },
-                  "required": [
-                    "targetArrival",
-                    "slots",
-                    "latestSafe",
-                    "fastest",
-                    "bufferMinutes"
-                  ]
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Request failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ]
-                }
-              }
-            }
-          }
-        },
+        "description": "Mengevaluasi slot keberangkatan yang belum lewat dalam jendela tiga jam sebelum target, setiap 15 menit untuk mobil/motor dan setiap menit untuk jalan kaki. targetArrival harus di masa depan dan paling lambat tujuh hari lagi. Tanpa riwayat yang cukup, estimasi jalan kaki menggunakan jarak garis lurus dikali 1,25 pada kecepatan 4,5 km/jam. latestSafe dan fastest bernilai null jika tidak ada slot aman dengan buffer lima menit.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
-                "properties": {
-                  "origin": {
-                    "type": "array",
-                    "items": {
-                      "type": "number"
-                    },
-                    "minItems": 2,
-                    "maxItems": 2,
-                    "description": "[lat, lon]"
-                  },
-                  "destination": {
-                    "type": "array",
-                    "items": {
-                      "type": "number"
-                    },
-                    "minItems": 2,
-                    "maxItems": 2,
-                    "description": "[lat, lon]"
-                  },
-                  "vehicle": {
-                    "type": "string",
-                    "enum": [
-                      "car",
-                      "motorcycle",
-                      "walk"
-                    ]
-                  },
-                  "targetArrival": {
-                    "type": "string",
-                    "format": "date-time"
-                  }
-                },
                 "required": [
                   "origin",
                   "destination",
                   "vehicle",
                   "targetArrival"
-                ]
+                ],
+                "properties": {
+                  "origin": {
+                    "$ref": "#/components/schemas/Coordinate"
+                  },
+                  "destination": {
+                    "$ref": "#/components/schemas/Coordinate"
+                  },
+                  "vehicle": {
+                    "$ref": "#/components/schemas/Vehicle"
+                  },
+                  "targetArrival": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
               },
               "example": {
                 "origin": [
@@ -1427,91 +668,104 @@
                   107.62
                 ],
                 "destination": [
-                  -6.89,
-                  107.61
+                  -6.8915,
+                  107.6107
                 ],
                 "vehicle": "motorcycle",
-                "targetArrival": "2026-11-27T07:00:00+07:00"
+                "targetArrival": "2026-12-02T07:00:00+07:00"
               }
             }
           }
         },
-        "description": "Evaluate future WIB quarter-hour slots for car/motorcycle and minute slots for walk in the three hours before targetArrival. Target must be within seven days. Times include UTC offset. latestSafe and fastest are null if no evaluated slot meets the target with five minutes of margin. Missing OSRM data can omit motorized slots. If walking history is insufficient, the estimate uses straight-line distance with a 1.25 detour factor at 4.5 km/h."
-      }
-    },
-    "/reminders/device": {
-      "put": {
-        "security": [
-          {
-            "Bearer": []
-          }
-        ],
         "responses": {
-          "204": {
-            "description": "Success"
-          },
-          "default": {
-            "description": "Request failed",
+          "200": {
+            "description": "Prediksi berhasil",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "$ref": "#/components/schemas/Prediction"
+                },
+                "example": {
+                  "targetArrival": "2026-12-02T07:00:00+07:00",
+                  "bufferMinutes": 5,
+                  "slots": [
+                    {
+                      "departure": "2026-12-02T06:45:00+07:00",
+                      "durationMinutes": 8,
+                      "source": "osrm",
+                      "confidence": "low",
+                      "weatherAvailable": true,
+                      "meetsTarget": true
                     }
+                  ],
+                  "latestSafe": {
+                    "departure": "2026-12-02T06:45:00+07:00",
+                    "durationMinutes": 8,
+                    "source": "osrm",
+                    "confidence": "low",
+                    "weatherAvailable": true,
+                    "meetsTarget": true
                   },
-                  "required": [
-                    "error"
-                  ]
+                  "fastest": {
+                    "departure": "2026-12-02T04:00:00+07:00",
+                    "durationMinutes": 8,
+                    "source": "osrm",
+                    "confidence": "low",
+                    "weatherAvailable": true,
+                    "meetsTarget": true
+                  }
                 }
               }
             }
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "token": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "token"
-                ]
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "security": [
-          {
-            "Bearer": []
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Success"
           },
-          "default": {
-            "description": "Request failed",
+          "400": {
+            "description": "Koordinat, kendaraan, atau waktu target tidak valid",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ]
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Target must be within the next seven days"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token tidak ada, salah, atau kedaluwarsa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Valid credentials required"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Terlalu banyak request (rate limit gateway 12 request/detik)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Rate limit exceeded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Layanan rute sedang tidak tersedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Insufficient history and routing unavailable"
                 }
               }
             }
@@ -1521,22 +775,18 @@
     },
     "/favorites": {
       "get": {
-        "summary": "List the signed-in user\u2019s favorites",
-        "security": [
-          {
-            "Bearer": []
-          }
+        "tags": [
+          "Tempat Favorit"
         ],
+        "summary": "Daftar tempat favorit",
+        "operationId": "listFavorites",
         "responses": {
           "200": {
-            "description": "Favorite places",
+            "description": "Daftar milik pengguna",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": [
-                    "items"
-                  ],
                   "properties": {
                     "items": {
                       "type": "array",
@@ -1545,46 +795,110 @@
                       }
                     }
                   }
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": 1,
+                      "name": "Kos",
+                      "location": [
+                        -6.88,
+                        107.62
+                      ]
+                    },
+                    {
+                      "id": 2,
+                      "name": "Kampus ITB",
+                      "location": [
+                        -6.8915,
+                        107.6107
+                      ]
+                    }
+                  ]
                 }
               }
             }
           },
           "401": {
-            "description": "Valid Bearer token required"
+            "description": "Token tidak ada, salah, atau kedaluwarsa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Valid credentials required"
+                }
+              }
+            }
           }
         }
       },
       "post": {
-        "summary": "Save a favorite place",
-        "security": [
-          {
-            "Bearer": []
-          }
+        "tags": [
+          "Tempat Favorit"
         ],
-        "responses": {
-          "201": {
-            "description": "Favorite created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Favorite"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Valid Bearer token required"
-          },
-          "400": {
-            "description": "Invalid name or location"
-          }
-        },
+        "summary": "Tambah tempat favorit",
+        "operationId": "addFavorite",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/FavoriteInput"
+              },
+              "example": {
+                "name": "Kampus ITB",
+                "location": [
+                  -6.8915,
+                  107.6107
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Tersimpan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Favorite"
+                },
+                "example": {
+                  "id": 2,
+                  "name": "Kampus ITB",
+                  "location": [
+                    -6.8915,
+                    107.6107
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Nama atau koordinat tidak valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Name must contain 1 to 80 characters"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token tidak ada, salah, atau kedaluwarsa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Valid credentials required"
+                }
               }
             }
           }
@@ -1592,76 +906,924 @@
       }
     },
     "/favorites/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "example": 1
+        }
+      ],
       "put": {
-        "summary": "Replace the name and coordinates of a favorite",
-        "security": [
-          {
-            "Bearer": []
-          }
+        "tags": [
+          "Tempat Favorit"
         ],
-        "responses": {
-          "204": {
-            "description": "Favorite updated"
-          },
-          "401": {
-            "description": "Valid Bearer token required"
-          },
-          "400": {
-            "description": "Invalid name or location"
-          },
-          "404": {
-            "description": "Favorite not found for this account"
-          }
-        },
+        "summary": "Ubah tempat favorit",
+        "operationId": "updateFavorite",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/FavoriteInput"
+              },
+              "example": {
+                "name": "Kos Baru",
+                "location": [
+                  -6.885,
+                  107.615
+                ]
               }
             }
           }
         },
+        "responses": {
+          "204": {
+            "description": "Berhasil diubah"
+          },
+          "400": {
+            "description": "Nama atau koordinat tidak valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Invalid coordinates"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token tidak ada, salah, atau kedaluwarsa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Valid credentials required"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data tidak ditemukan atau bukan milik pengguna ini",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "The requested URL was not found on the server."
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Tempat Favorit"
+        ],
+        "summary": "Hapus tempat favorit",
+        "operationId": "deleteFavorite",
+        "responses": {
+          "204": {
+            "description": "Berhasil dihapus"
+          },
+          "401": {
+            "description": "Token tidak ada, salah, atau kedaluwarsa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Valid credentials required"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data tidak ditemukan atau bukan milik pengguna ini",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "The requested URL was not found on the server."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plans": {
+      "get": {
+        "tags": [
+          "Rencana Perjalanan"
+        ],
+        "summary": "Daftar rencana perjalanan",
+        "operationId": "listPlans",
+        "responses": {
+          "200": {
+            "description": "Rencana milik pengguna",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Plan"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "items": [
+                    {
+                      "kind": "routine",
+                      "origin": [
+                        -6.88,
+                        107.62
+                      ],
+                      "destination": [
+                        -6.8915,
+                        107.6107
+                      ],
+                      "vehicle": "motorcycle",
+                      "weekdays": [
+                        1,
+                        2,
+                        3,
+                        4,
+                        5
+                      ],
+                      "arrivalTime": "07:00",
+                      "id": 1
+                    },
+                    {
+                      "kind": "once",
+                      "origin": [
+                        -6.88,
+                        107.62
+                      ],
+                      "destination": [
+                        -6.8326,
+                        107.6037
+                      ],
+                      "vehicle": "car",
+                      "targetArrival": "2026-12-06T08:00:00+07:00",
+                      "id": 2
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token tidak ada, salah, atau kedaluwarsa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Valid credentials required"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Rencana Perjalanan"
+        ],
+        "summary": "Buat rencana (rutin atau sekali jalan)",
+        "operationId": "addPlan",
+        "description": "Rencana rutin dipakai untuk pengingat otomatis; rencana sekali jalan untuk tujuan yang belum pernah didatangi.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanInput"
+              },
+              "examples": {
+                "rutin": {
+                  "summary": "Kos → kampus, Senin–Jumat",
+                  "value": {
+                    "kind": "routine",
+                    "origin": [
+                      -6.88,
+                      107.62
+                    ],
+                    "destination": [
+                      -6.8915,
+                      107.6107
+                    ],
+                    "vehicle": "motorcycle",
+                    "weekdays": [
+                      1,
+                      2,
+                      3,
+                      4,
+                      5
+                    ],
+                    "arrivalTime": "07:00"
+                  }
+                },
+                "sekaliJalan": {
+                  "summary": "Perjalanan sekali jalan",
+                  "value": {
+                    "kind": "once",
+                    "origin": [
+                      -6.88,
+                      107.62
+                    ],
+                    "destination": [
+                      -6.8326,
+                      107.6037
+                    ],
+                    "vehicle": "car",
+                    "targetArrival": "2026-12-06T08:00:00+07:00"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Rencana dibuat",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Plan"
+                },
+                "example": {
+                  "kind": "routine",
+                  "origin": [
+                    -6.88,
+                    107.62
+                  ],
+                  "destination": [
+                    -6.8915,
+                    107.6107
+                  ],
+                  "vehicle": "motorcycle",
+                  "weekdays": [
+                    1,
+                    2,
+                    3,
+                    4,
+                    5
+                  ],
+                  "arrivalTime": "07:00",
+                  "id": 1
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Data rencana tidak valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "weekdays must contain ISO weekday numbers 1-7"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token tidak ada, salah, atau kedaluwarsa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Valid credentials required"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plans/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "example": 1
+        }
+      ],
+      "put": {
+        "tags": [
+          "Rencana Perjalanan"
+        ],
+        "summary": "Ubah rencana",
+        "operationId": "updatePlan",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanInput"
+              },
+              "example": {
+                "kind": "routine",
+                "origin": [
+                  -6.88,
+                  107.62
+                ],
+                "destination": [
+                  -6.8915,
+                  107.6107
+                ],
+                "vehicle": "motorcycle",
+                "weekdays": [
+                  1,
+                  2,
+                  3,
+                  4,
+                  5
+                ],
+                "arrivalTime": "07:00"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Berhasil diubah"
+          },
+          "400": {
+            "description": "Data rencana tidak valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "arrivalTime must be HH:MM WIB"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token tidak ada, salah, atau kedaluwarsa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Valid credentials required"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data tidak ditemukan atau bukan milik pengguna ini",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "The requested URL was not found on the server."
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Rencana Perjalanan"
+        ],
+        "summary": "Hapus rencana",
+        "operationId": "deletePlan",
+        "responses": {
+          "204": {
+            "description": "Berhasil dihapus"
+          },
+          "401": {
+            "description": "Token tidak ada, salah, atau kedaluwarsa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Valid credentials required"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data tidak ditemukan atau bukan milik pengguna ini",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "The requested URL was not found on the server."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/trips/start": {
+      "post": {
+        "tags": [
+          "Perjalanan"
+        ],
+        "summary": "Mulai perjalanan",
+        "operationId": "startTrip",
+        "description": "Dipanggil saat pengguna menekan **Mulai Perjalanan** (aplikasi lalu membuka Google Maps). Satu pengguna hanya boleh punya satu perjalanan aktif.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "origin",
+                  "destination",
+                  "vehicle"
+                ],
+                "properties": {
+                  "origin": {
+                    "$ref": "#/components/schemas/Coordinate"
+                  },
+                  "destination": {
+                    "$ref": "#/components/schemas/Coordinate"
+                  },
+                  "vehicle": {
+                    "$ref": "#/components/schemas/Vehicle"
+                  }
+                }
+              },
+              "example": {
+                "origin": [
+                  -6.88,
+                  107.62
+                ],
+                "destination": [
+                  -6.8915,
+                  107.6107
+                ],
+                "vehicle": "motorcycle"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Perjalanan dimulai",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    }
+                  }
+                },
+                "example": {
+                  "id": 7
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Masih ada perjalanan aktif; gunakan `id` ini untuk melanjutkan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "integer"
+                    }
+                  }
+                },
+                "example": {
+                  "error": "A trip is active",
+                  "id": 7
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Koordinat atau kendaraan tidak valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "vehicle must be car or motorcycle"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token tidak ada, salah, atau kedaluwarsa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Valid credentials required"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/trips/{id}/finish": {
+      "post": {
+        "tags": [
+          "Perjalanan"
+        ],
+        "summary": "Selesaikan perjalanan",
+        "operationId": "finishTrip",
+        "description": "Dipanggil saat pengguna menekan **Sampai**. Durasi aktual disimpan sebagai riwayat untuk prediksi.",
         "parameters": [
           {
             "name": "id",
             "in": "path",
             "required": true,
             "schema": {
-              "type": "integer"
-            }
-          }
-        ]
-      },
-      "delete": {
-        "summary": "Remove a favorite",
-        "security": [
-          {
-            "Bearer": []
+              "type": "integer",
+              "minimum": 1
+            },
+            "example": 1
           }
         ],
         "responses": {
-          "204": {
-            "description": "Favorite deleted"
+          "200": {
+            "description": "Perjalanan selesai",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "durationSeconds": {
+                      "type": "integer"
+                    }
+                  }
+                },
+                "example": {
+                  "durationSeconds": 1260
+                }
+              }
+            }
           },
           "401": {
-            "description": "Valid Bearer token required"
+            "description": "Token tidak ada, salah, atau kedaluwarsa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Valid credentials required"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Favorite not found for this account"
-          }
-        },
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer"
+            "description": "Data tidak ditemukan atau bukan milik pengguna ini",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "The requested URL was not found on the server."
+                }
+              }
             }
           }
-        ]
+        }
+      }
+    },
+    "/conditions": {
+      "get": {
+        "tags": [
+          "Kondisi Jalan"
+        ],
+        "summary": "Laporan kondisi di sekitar titik",
+        "operationId": "listConditions",
+        "security": [
+          {
+            "Bearer": []
+          },
+          {
+            "PartnerKey": []
+          }
+        ],
+        "description": "Mengembalikan laporan aktif dalam radius ±0,01° (sekitar 1 km) dari titik.",
+        "parameters": [
+          {
+            "name": "lat",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "minimum": -90,
+              "maximum": 90
+            },
+            "example": -6.88
+          },
+          {
+            "name": "lon",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "minimum": -180,
+              "maximum": 180
+            },
+            "example": 107.62
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daftar laporan aktif",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Condition"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": 3,
+                      "lat": -6.881,
+                      "lon": 107.619,
+                      "kind": "flood",
+                      "expires": 1796150000
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Koordinat tidak valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Invalid coordinates"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token tidak ada, salah, atau kedaluwarsa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Valid credentials required"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Kondisi Jalan"
+        ],
+        "summary": "Laporkan macet atau banjir",
+        "operationId": "reportCondition",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "location"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "traffic",
+                      "flood"
+                    ],
+                    "description": "`traffic` = macet parah, `flood` = banjir/genangan."
+                  },
+                  "location": {
+                    "$ref": "#/components/schemas/Coordinate"
+                  }
+                }
+              },
+              "example": {
+                "kind": "flood",
+                "location": [
+                  -6.881,
+                  107.619
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Laporan tersimpan (berlaku 2 jam)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    }
+                  }
+                },
+                "example": {
+                  "id": 3
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Jenis kondisi atau koordinat tidak valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Unsupported condition"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token tidak ada, salah, atau kedaluwarsa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Valid credentials required"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reminders/device": {
+      "put": {
+        "tags": [
+          "Pengingat"
+        ],
+        "summary": "Daftarkan perangkat untuk pengingat",
+        "operationId": "registerDevice",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "description": "Expo push token, format `ExponentPushToken[...]`."
+                  }
+                }
+              },
+              "example": {
+                "token": "ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Perangkat terdaftar"
+          },
+          "400": {
+            "description": "Format token tidak valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Expected Expo push token"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Token sudah dipakai akun lain",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Device already registered"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token tidak ada, salah, atau kedaluwarsa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Valid credentials required"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Pengingat"
+        ],
+        "summary": "Matikan pengingat",
+        "operationId": "unregisterDevice",
+        "responses": {
+          "204": {
+            "description": "Pengingat dimatikan"
+          },
+          "401": {
+            "description": "Token tidak ada, salah, atau kedaluwarsa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Valid credentials required"
+                }
+              }
+            }
+          }
+        }
       }
     }
   }
