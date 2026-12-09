@@ -3,7 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import PrimaryButton from './PrimaryButton';
 import { colors, fonts, radius, spacing } from '../theme';
 
-export default function ErrorState({ message, onRetry, retryLabel = 'Coba lagi', style }) {
+export default function ErrorState({ message, onRetry, retryLabel = 'Coba lagi', retryDisabled = false, style }) {
   return (
     <View style={[styles.wrap, style]}>
       <View style={styles.box}>
@@ -11,7 +11,9 @@ export default function ErrorState({ message, onRetry, retryLabel = 'Coba lagi',
         <Text style={styles.title}>Ada yang tidak beres</Text>
         <Text style={styles.message}>{message || 'Terjadi kesalahan yang tidak terduga.'}</Text>
       </View>
-      {onRetry ? <PrimaryButton title={retryLabel} icon="refresh" onPress={onRetry} style={styles.button} /> : null}
+      {onRetry ? (
+        <PrimaryButton title={retryLabel} icon="refresh" onPress={onRetry} disabled={retryDisabled} style={styles.button} />
+      ) : null}
     </View>
   );
 }

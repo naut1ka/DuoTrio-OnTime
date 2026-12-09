@@ -2,6 +2,7 @@ import { toWibIso } from '../utils/time';
 import { ApiError, getJson, postJson, requestJson } from './http';
 import { STORAGE_KEYS, parseJson, safeGet, safeRemove, safeSet } from './storage';
 import { mapLogin, mapPlaces, mapPrediction, mapTripOptions } from './mappers';
+import { clearCache } from './cache';
 
 export { ApiError, errorMessage, messageForStatus, setUnauthorizedHandler } from './http';
 export { STORAGE_KEYS } from './storage';
@@ -37,6 +38,7 @@ export const ApiService = {
   async login(email, password) {
     const data = await postJson('core', '/auth/login', { email, password }, { session: false });
     const result = mapLogin(data);
+    await clearCache();
     await safeSet(STORAGE_KEYS.token, result.token);
     await safeSet(STORAGE_KEYS.email, String(email).trim().toLowerCase());
     return result;
@@ -44,6 +46,7 @@ export const ApiService = {
 
   async logout() {
     await safeRemove([STORAGE_KEYS.token, STORAGE_KEYS.email, STORAGE_KEYS.activeTrip]);
+    await clearCache();
   },
 
   getToken() {
