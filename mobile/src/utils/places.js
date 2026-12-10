@@ -5,12 +5,20 @@ export const VEHICLES = [
   { value: 'car', label: 'Mobil', icon: 'car' },
 ];
 
+export const TRAVEL_MODES = [...VEHICLES, { value: 'walk', label: 'Jalan kaki', icon: 'walk-outline' }];
+
 export function vehicleLabel(value) {
-  return VEHICLES.find((v) => v.value === value)?.label || '-';
+  return TRAVEL_MODES.find((v) => v.value === value)?.label || '-';
 }
 
 export function vehicleIcon(value) {
-  return VEHICLES.find((v) => v.value === value)?.icon || 'navigate';
+  return TRAVEL_MODES.find((v) => v.value === value)?.icon || 'navigate';
+}
+
+export function formatDistance(meters) {
+  if (typeof meters !== 'number' || !Number.isFinite(meters)) return '-';
+  if (meters < 1000) return `${Math.round(meters)} m`;
+  return `${(meters / 1000).toFixed(1).replace('.', ',')} km`;
 }
 
 function isPoint(p) {

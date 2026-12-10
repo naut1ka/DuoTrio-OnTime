@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Screen from '../../components/Screen';
 import TextField from '../../components/TextField';
@@ -16,16 +16,20 @@ export default function LoginScreen({ navigation }) {
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const busy = useRef(false);
 
   const submit = async () => {
+    if (busy.current) return;
     const found = validateLogin({ email, password });
     setErrors(found);
     setFormError(null);
     if (hasErrors(found)) return;
+    busy.current = true;
     setSubmitting(true);
     try {
       await signIn(email.trim(), password);
     } catch (error) {
+      busy.current = false;
       if (error instanceof ApiError && error.status === 401) setFormError('Email atau password salah');
       else if (error instanceof ApiError && error.status === 400) setFormError('Email atau password belum valid.');
       else setFormError(errorMessage(error));

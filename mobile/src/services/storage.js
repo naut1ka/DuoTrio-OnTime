@@ -38,3 +38,11 @@ export function parseJson(text) {
     return null;
   }
 }
+
+export async function safeKeys() {
+  try {
+    return await AsyncStorage.getAllKeys();
+  } catch {
+    return [];
+  }
+}
