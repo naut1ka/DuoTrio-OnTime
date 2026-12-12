@@ -61,6 +61,47 @@ export function validatePlace({ name, latitude, longitude }) {
   return { errors, value: { name: trimmed, location: [lat, lon] } };
 }
 
+export function validatePoint({ latitude, longitude }) {
+  const errors = {};
+  const lat = parseCoordinate(latitude);
+  if (lat === null) errors.latitude = 'Latitude wajib diisi.';
+  else if (Number.isNaN(lat)) errors.latitude = 'Latitude harus berupa angka.';
+  else if (lat < -90 || lat > 90) errors.latitude = 'Latitude harus di antara -90 dan 90.';
+
+  const lon = parseCoordinate(longitude);
+  if (lon === null) errors.longitude = 'Longitude wajib diisi.';
+  else if (Number.isNaN(lon)) errors.longitude = 'Longitude harus berupa angka.';
+  else if (lon < -180 || lon > 180) errors.longitude = 'Longitude harus di antara -180 dan 180.';
+
+  return { errors, point: hasErrors(errors) ? null : [lat, lon] };
+}
+
+export function parseLatLonInput(text) {
+  const value = String(text ?? '').trim();
+  if (!value) return { point: null, error: 'Isi koordinat dengan format latitude,longitude.' };
+  const m = /^(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)$/.exec(value);
+  if (!m) return { point: null, error: 'Format koordinat latitude,longitude, contoh -6.8915,107.6107.' };
+  const lat = Number(m[1]);
+  const lon = Number(m[2]);
+  if (lat < -90 || lat > 90) return { point: null, error: 'Latitude harus di antara -90 dan 90.' };
+  if (lon < -180 || lon > 180) return { point: null, error: 'Longitude harus di antara -180 dan 180.' };
+  return { point: [lat, lon], error: null };
+}
+
+export function validateArrival({ date, time }, now = new Date()) {
+  const errors = {};
+  if (!date) errors.date = 'Tanggal wajib diisi.';
+  else if (!parseDateInput(date)) errors.date = 'Format tanggal YYYY-MM-DD, contoh 2026-11-24.';
+  if (!time) errors.time = 'Jam wajib diisi.';
+  else if (!parseTimeInput(time)) errors.time = 'Format jam HH:MM, contoh 07:00.';
+  if (hasErrors(errors)) return { errors, iso: null };
+  const combined = combineWib(date, time);
+  if (!combined || !isWithinNextWeek(combined.date, now)) {
+    return { errors: { time: 'Waktu harus di masa depan dan paling lambat 7 hari lagi.' }, iso: null };
+  }
+  return { errors, iso: combined.iso };
+}
+
 export function validateTrip(form) {
   const errors = {};
   if (form.originId == null) errors.origin = 'Pilih tempat asal.';

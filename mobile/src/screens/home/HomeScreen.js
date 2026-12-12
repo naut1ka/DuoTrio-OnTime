@@ -200,6 +200,12 @@ export default function HomeScreen({ navigation }) {
           <Ionicons name="chevron-forward" size={22} color={colors.onPrimary} />
         </Pressable>
       ) : null}
+      <PrimaryButton
+        title="Rencanakan perjalanan"
+        icon="navigate-outline"
+        onPress={() => navigation.navigate('PlanTrip')}
+        style={styles.planButton}
+      />
       {error && status === 'ready' ? (
         <Text style={styles.staleNote}>Gagal memperbarui: {error}</Text>
       ) : null}
@@ -305,6 +311,9 @@ function PredictionCard({
 }
 
 const styles = StyleSheet.create({
+  planButton: {
+    marginBottom: spacing.lg,
+  },
   banner: {
     flexDirection: 'row',
     alignItems: 'center',

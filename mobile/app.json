@@ -22,7 +22,13 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-font"
+      "expo-font",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "OnTime memakai lokasimu sebagai titik awal perjalanan."
+        }
+      ]
     ]
   }
 }

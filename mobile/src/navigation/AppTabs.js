@@ -5,6 +5,10 @@ import { Ionicons } from '@expo/vector-icons';
 import HomeScreen from '../screens/home/HomeScreen';
 import PredictionDetailScreen from '../screens/home/PredictionDetailScreen';
 import ActiveTripScreen from '../screens/home/ActiveTripScreen';
+import PlanTripScreen from '../screens/plan/PlanTripScreen';
+import PlaceSearchScreen from '../screens/plan/PlaceSearchScreen';
+import TripOptionsScreen from '../screens/plan/TripOptionsScreen';
+import WalkToStopScreen from '../screens/plan/WalkToStopScreen';
 import MyTripsScreen from '../screens/trips/MyTripsScreen';
 import TripFormScreen from '../screens/trips/TripFormScreen';
 import FavoritesScreen from '../screens/trips/FavoritesScreen';
@@ -33,6 +37,10 @@ function HomeNavigator() {
       <HomeStack.Screen name="Home" component={HomeScreen} options={{ headerShown: false }} />
       <HomeStack.Screen name="PredictionDetail" component={PredictionDetailScreen} options={{ title: 'Detail Prediksi' }} />
       <HomeStack.Screen name="ActiveTrip" component={ActiveTripScreen} options={{ title: 'Perjalanan Aktif' }} />
+      <HomeStack.Screen name="PlanTrip" component={PlanTripScreen} options={{ title: 'Rencanakan' }} />
+      <HomeStack.Screen name="PlaceSearch" component={PlaceSearchScreen} options={{ title: 'Pilih Destinasi' }} />
+      <HomeStack.Screen name="TripOptions" component={TripOptionsScreen} options={{ title: 'Hasil' }} />
+      <HomeStack.Screen name="WalkToStop" component={WalkToStopScreen} options={{ title: 'Jalan ke Halte' }} />
       <HomeStack.Screen name="TripForm" component={TripFormScreen} options={tripFormTitle} />
       <HomeStack.Screen name="Favorites" component={FavoritesScreen} options={{ title: 'Tempat Favorit' }} />
       <HomeStack.Screen name="EditPlace" component={EditPlaceScreen} options={placeTitle} />
