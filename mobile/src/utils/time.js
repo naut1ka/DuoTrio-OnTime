@@ -122,6 +122,12 @@ export function todayInput(offsetDays = 0) {
   return `${p.year}-${pad(p.month)}-${pad(p.day)}`;
 }
 
+export function defaultArrivalInputs(minutesAhead, now = new Date()) {
+  const step = 5 * 60000;
+  const target = Math.ceil((now.getTime() + minutesAhead * 60000) / step) * step;
+  return splitIsoToInputs(new Date(target));
+}
+
 export function isWithinNextWeek(date, now = new Date()) {
   const t = toDate(date);
   if (!t) return false;
