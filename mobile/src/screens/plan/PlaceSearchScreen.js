@@ -9,10 +9,8 @@ import PrimaryButton from '../../components/PrimaryButton';
 import EmptyState from '../../components/EmptyState';
 import LoadingState from '../../components/LoadingState';
 import RequestError from '../../components/RequestError';
-import CachedNotice from '../../components/CachedNotice';
-import useCachedRequest from '../../hooks/useCachedRequest';
+import useRequest from '../../hooks/useRequest';
 import ApiService from '../../services/ApiService';
-import { cacheKey } from '../../services/cache';
 import { formatCoord, formatDistance, samePoint } from '../../utils/places';
 import { validatePoint } from '../../utils/validation';
 import { colors, fonts, spacing } from '../../theme';
@@ -21,7 +19,7 @@ const RADII = [800, 1500, 5000];
 const LIMIT = 10;
 
 export default function PlaceSearchScreen({ navigation, route }) {
-  const { origin, originLabel, vehicle, targetArrival } = route.params;
+  const { origin, originLabel, vehicle, targetArrival, returnTo, returnTarget } = route.params;
   const [center, setCenter] = useState(origin);
   const [radius, setRadius] = useState(RADII[0]);
   const [category, setCategory] = useState('');
@@ -29,7 +27,7 @@ export default function PlaceSearchScreen({ navigation, route }) {
   const [editing, setEditing] = useState(false);
   const [manual, setManual] = useState({ latitude: '', longitude: '' });
   const [manualErrors, setManualErrors] = useState({});
-  const places = useCachedRequest();
+  const places = useRequest();
 
   useEffect(() => {
     setCenter((current) => (samePoint(current, origin) ? current : origin));
@@ -43,7 +41,7 @@ export default function PlaceSearchScreen({ navigation, route }) {
 
   const search = useCallback(() => {
     const params = { lat: center[0], lon: center[1], radius, limit: LIMIT, category: query || undefined };
-    places.run(cacheKey('places', params), () => ApiService.searchPlaces(params), { maxAgeMs: 7 * 24 * 60 * 60 * 1000 });
+    places.run(() => ApiService.searchPlaces(params));
   }, [center, radius, query, places.run]);
 
   useEffect(() => {
@@ -60,10 +58,18 @@ export default function PlaceSearchScreen({ navigation, route }) {
   };
 
   const choose = (place) => {
+    if (returnTo) {
+      navigation.navigate(
+        returnTo,
+        { pickedLocation: { target: returnTarget, name: place.name, location: place.location, source: 'places' } },
+        { merge: true, pop: true },
+      );
+      return;
+    }
     navigation.navigate('TripOptions', { origin, originLabel, vehicle, targetArrival, destination: place });
   };
 
-  const items = places.result ? places.result.data.items : [];
+  const items = places.data ? places.data.items : [];
   const atOrigin = samePoint(center, origin);
 
   return (
@@ -116,7 +122,6 @@ export default function PlaceSearchScreen({ navigation, route }) {
       <SectionTitle>Destinasi</SectionTitle>
       {places.loading ? <LoadingState skeleton rows={2} /> : null}
       {places.status === 'error' ? <RequestError error={places.error} onRetry={search} /> : null}
-      <CachedNotice result={places.result} onRetry={search} />
       {places.status === 'ready' && items.length === 0 ? (
         <EmptyState
           icon="map-outline"

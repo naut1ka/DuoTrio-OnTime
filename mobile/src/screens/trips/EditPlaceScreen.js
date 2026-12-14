@@ -1,17 +1,13 @@
 import { useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, Text } from 'react-native';
 import Screen from '../../components/Screen';
 import TextField from '../../components/TextField';
 import PrimaryButton from '../../components/PrimaryButton';
-import Chip from '../../components/Chip';
 import { ErrorBanner } from '../../components/ErrorState';
+import useSingleFlight from '../../hooks/useSingleFlight';
 import ApiService, { errorMessage } from '../../services/ApiService';
 import { hasErrors, validatePlace } from '../../utils/validation';
 import { colors, fonts, spacing } from '../../theme';
-
-const EXAMPLES = [
-  { name: 'Kampus ITB', latitude: '-6.8915', longitude: '107.6107' },
-];
 
 export default function EditPlaceScreen({ navigation, route }) {
   const place = route.params ? route.params.place : null;
@@ -22,19 +18,15 @@ export default function EditPlaceScreen({ navigation, route }) {
   const [submitError, setSubmitError] = useState(null);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [runSave] = useSingleFlight();
+  const [runDelete] = useSingleFlight();
 
   const clear = (field) => {
     if (errors[field]) setErrors((e) => ({ ...e, [field]: undefined }));
   };
 
-  const fillExample = (ex) => {
-    setName(ex.name);
-    setLatitude(ex.latitude);
-    setLongitude(ex.longitude);
-    setErrors({});
-  };
 
-  const save = async () => {
+  const saveNow = async () => {
     const { errors: found, value } = validatePlace({ name, latitude, longitude });
     setErrors(found);
     setSubmitError(null);
@@ -56,7 +48,7 @@ export default function EditPlaceScreen({ navigation, route }) {
       {
         text: 'Hapus',
         style: 'destructive',
-        onPress: async () => {
+        onPress: () => runDelete(async () => {
           setDeleting(true);
           try {
             await ApiService.deleteFavorite(place.id);
@@ -65,7 +57,7 @@ export default function EditPlaceScreen({ navigation, route }) {
             setSubmitError(errorMessage(e));
             setDeleting(false);
           }
-        },
+        }),
       },
     ]);
   };
@@ -73,20 +65,10 @@ export default function EditPlaceScreen({ navigation, route }) {
   const errorCount = Object.values(errors).filter(Boolean).length;
 
   return (
-    <Screen footer={<PrimaryButton title={place ? 'Simpan Perubahan' : 'Simpan Tempat'} onPress={save} loading={saving} />}>
+    <Screen footer={<PrimaryButton title={place ? 'Simpan Perubahan' : 'Simpan Tempat'} onPress={() => runSave(saveNow)} loading={saving} />}>
       {errorCount ? <ErrorBanner message="Periksa kembali isian yang ditandai." /> : null}
       <ErrorBanner message={submitError} />
 
-      {!place ? (
-        <View style={styles.examples}>
-          <Text style={styles.label}>Isi cepat</Text>
-          <View style={styles.row}>
-            {EXAMPLES.map((ex) => (
-              <Chip key={ex.name} label={ex.name} icon="school-outline" tone="info" onPress={() => fillExample(ex)} />
-            ))}
-          </View>
-        </View>
-      ) : null}
 
       <TextField
         label="Nama tempat"
@@ -136,20 +118,6 @@ export default function EditPlaceScreen({ navigation, route }) {
 }
 
 const styles = StyleSheet.create({
-  examples: {
-    marginBottom: spacing.lg,
-  },
-  label: {
-    fontFamily: fonts.sansBold,
-    fontSize: 15,
-    color: colors.textSecondary,
-    marginBottom: spacing.sm,
-  },
-  row: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
   tip: {
     fontFamily: fonts.sans,
     fontSize: 15,

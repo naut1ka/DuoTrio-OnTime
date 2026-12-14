@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import PlaceSearchScreen from '../src/screens/plan/PlaceSearchScreen';
 import { lastUrl, mockFetch } from './helpers/fetchMock';
 
@@ -52,4 +52,18 @@ describe('PlaceSearchScreen: titik awal sebagai pusat pencarian', () => {
     expect(screen.queryByText('Tempat dekat A')).not.toBeOnTheScreen();
     expect(screen.getByText('Tempat dekat B')).toBeOnTheScreen();
   });
+});
+
+it('dari form perjalanan, memilih tempat mengirim tempat itu balik sebagai tujuan', async () => {
+  mockFetch([['/places', placesNear('Tempat dekat A', [-6.902, 107.657])]]);
+  const navigation = { navigate: jest.fn() };
+  await render(
+    <PlaceSearchScreen navigation={navigation} route={{ params: { origin: ORIGIN_A, originLabel: 'Kos', returnTo: 'TripForm', returnTarget: 'destination' } }} />,
+  );
+  await fireEvent.press(await screen.findByLabelText('Pilih Tempat dekat A'));
+  expect(navigation.navigate).toHaveBeenCalledWith(
+    'TripForm',
+    { pickedLocation: { target: 'destination', name: 'Tempat dekat A', location: [-6.902, 107.657], source: 'places' } },
+    { merge: true, pop: true },
+  );
 });
