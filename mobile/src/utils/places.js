@@ -1,4 +1,5 @@
 import { Linking } from 'react-native';
+import { meaningfulName } from './geocode';
 
 export const VEHICLES = [
   { value: 'motorcycle', label: 'Motor', icon: 'speedometer-outline' },
@@ -40,9 +41,20 @@ export function findFavorite(favorites, point) {
   return favorites.find((f) => samePoint(f.location, point)) || null;
 }
 
-export function placeName(favorites, point) {
+export function coordLabel(point) {
+  return `Lokasi (${formatCoord(point)})`;
+}
+
+export function placeName(favorites, point, label, lookedUp) {
+  const own = meaningfulName(label);
+  if (own) return own;
   const fav = findFavorite(favorites, point);
-  return fav ? fav.name : formatCoord(point);
+  if (fav) return fav.name;
+  return meaningfulName(lookedUp) || coordLabel(point);
+}
+
+export function needsPlaceName(favorites, point, label) {
+  return isPoint(point) && !meaningfulName(label) && !findFavorite(favorites, point);
 }
 
 export function mapsUrl(origin, destination, vehicle) {
