@@ -8,10 +8,8 @@ import TextField from '../../components/TextField';
 import PrimaryButton from '../../components/PrimaryButton';
 import LoadingState from '../../components/LoadingState';
 import RequestError from '../../components/RequestError';
-import CachedNotice from '../../components/CachedNotice';
-import useCachedRequest from '../../hooks/useCachedRequest';
+import useRequest from '../../hooks/useRequest';
 import ApiService from '../../services/ApiService';
-import { cacheKey } from '../../services/cache';
 import { etaLabel } from '../../services/mappers';
 import { formatDistance } from '../../utils/places';
 import { defaultArrivalInputs, formatClock, formatDate } from '../../utils/time';
@@ -22,7 +20,7 @@ export default function WalkToStopScreen({ route }) {
   const { option, origin } = route.params;
   const [arrival, setArrival] = useState(() => defaultArrivalInputs(15));
   const [errors, setErrors] = useState({});
-  const walk = useCachedRequest();
+  const walk = useRequest();
 
   const update = (patch, field) => {
     setArrival((a) => ({ ...a, ...patch }));
@@ -35,14 +33,11 @@ export default function WalkToStopScreen({ route }) {
     setErrors(found);
     if (!iso) return;
     const body = { origin, boardingStopLocation: option.boardingStop.location, targetArrival: iso };
-    walk.run(cacheKey('walk', body), () => ApiService.predictWalkToStop(body), {
-      maxAgeMs: 6 * 60 * 60 * 1000,
-      usable: () => Date.parse(iso) > Date.now(),
-    });
+    walk.run(() => ApiService.predictWalkToStop(body));
   }, [arrival, origin, option, walk.run]);
 
-  const slot = walk.result ? walk.result.data.latestSafe : null;
-  const buffer = walk.result ? walk.result.data.bufferMinutes : null;
+  const slot = walk.data ? walk.data.latestSafe : null;
+  const buffer = walk.data ? walk.data.bufferMinutes : null;
 
   return (
     <Screen footer={<PrimaryButton title="Hitung waktu jalan" icon="walk" onPress={calculate} loading={walk.loading} />}>
@@ -83,9 +78,8 @@ export default function WalkToStopScreen({ route }) {
 
       {walk.loading ? <LoadingState message="Menghitung waktu jalan…" /> : null}
       {walk.status === 'error' ? <RequestError error={walk.error} onRetry={calculate} /> : null}
-      <CachedNotice result={walk.result} onRetry={calculate} />
 
-      {walk.result ? (
+      {walk.data ? (
         <Card style={styles.card}>
           <View style={styles.cardHeader}>
             <Ionicons name="walk" size={20} color={colors.primary} />

@@ -1,9 +1,16 @@
-import { INTEGRATION_BASE_URL, INTEGRATION_TIMEOUT_MS, ONTIME_BASE_URL, ONTIME_TIMEOUT_MS } from '../config';
+import { INTEGRATION_TIMEOUT_MS, ONTIME_BASE_URL, ONTIME_TIMEOUT_MS } from '../config';
 import { STORAGE_KEYS, safeGet, safeRemove } from './storage';
+import { getIntegrationBaseUrl } from './integrationUrl';
+
+export const INTEGRATION_UNREACHABLE = 'Layanan integrasi tidak bisa dihubungi. Cek URL di Profil → Pengaturan.';
+
+function logRequest(service, method, url, status) {
+  console.info(`[OnTime] ${service} ${method} ${url} → ${status}`);
+}
 
 const SERVICES = {
-  core: { baseUrl: ONTIME_BASE_URL, timeoutMs: ONTIME_TIMEOUT_MS, label: 'Server OnTime' },
-  integration: { baseUrl: INTEGRATION_BASE_URL, timeoutMs: INTEGRATION_TIMEOUT_MS, label: 'Layanan integrasi' },
+  core: { baseUrl: () => ONTIME_BASE_URL, timeoutMs: ONTIME_TIMEOUT_MS, label: 'Server OnTime' },
+  integration: { baseUrl: () => getIntegrationBaseUrl(), timeoutMs: INTEGRATION_TIMEOUT_MS, label: 'Layanan integrasi' },
 };
 
 export class ApiError extends Error {
@@ -39,6 +46,7 @@ export function messageForStatus(status, service = 'core', retryAfter = null, se
       ? 'Data rute dan destinasi sedang tidak tersedia. Coba lagi nanti.'
       : 'Layanan rute sedang tidak tersedia.';
   }
+  if (status === 404 && service === 'integration') return INTEGRATION_UNREACHABLE;
   if (MESSAGES[status]) return MESSAGES[status];
   if (status >= 500) return 'Terjadi gangguan pada server. Coba lagi nanti.';
   return 'Terjadi kesalahan. Coba lagi.';
@@ -87,14 +95,15 @@ function serverDetail(data) {
   return undefined;
 }
 
-export async function requestJson(service, path, { method = 'GET', params, body, token, session = false } = {}) {
+export async function requestJson(service, path, { method = 'GET', params, body, token, session = false, baseUrl } = {}) {
   const config = SERVICES[service];
   if (!config) throw new Error(`Layanan tidak dikenal: ${service}`);
-  if (!config.baseUrl) {
+  const base = baseUrl || (await config.baseUrl());
+  if (!base) {
     throw new ApiError({
       kind: 'network',
       service,
-      message: `${config.label} belum diatur. Isi URL-nya di .env.local.`,
+      message: `${config.label} belum diatur. Isi URL-nya di Profil → Pengaturan.`,
     });
   }
 
@@ -103,12 +112,13 @@ export async function requestJson(service, path, { method = 'GET', params, body,
   const bearer = token || (session ? await safeGet(STORAGE_KEYS.token) : null);
   if (bearer) headers.Authorization = `Bearer ${bearer}`;
 
+  const url = joinUrl(base, path) + queryString(params);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), config.timeoutMs);
   let response;
   let text = '';
   try {
-    response = await fetch(joinUrl(config.baseUrl, path) + queryString(params), {
+    response = await fetch(url, {
       method,
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -116,6 +126,7 @@ export async function requestJson(service, path, { method = 'GET', params, body,
     });
     text = await response.text();
   } catch {
+    logRequest(service, method, url, controller.signal.aborted ? 'timeout' : 'network error');
     if (controller.signal.aborted) {
       throw new ApiError({
         kind: 'timeout',
@@ -126,11 +137,16 @@ export async function requestJson(service, path, { method = 'GET', params, body,
     throw new ApiError({
       kind: 'network',
       service,
-      message: `${config.label} tidak dapat dihubungi. Periksa koneksi internetmu.`,
+      message:
+        service === 'integration'
+          ? INTEGRATION_UNREACHABLE
+          : `${config.label} tidak dapat dihubungi. Periksa koneksi internetmu.`,
     });
   } finally {
     clearTimeout(timer);
   }
+
+  logRequest(service, method, url, response.status);
 
   let data = null;
   let parseFailed = false;

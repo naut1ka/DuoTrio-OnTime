@@ -12,7 +12,11 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     let active = true;
     (async () => {
-      const [storedToken, storedEmail] = await Promise.all([ApiService.getToken(), ApiService.getEmail()]);
+      const [storedToken, storedEmail] = await Promise.all([
+        ApiService.getToken(),
+        ApiService.getEmail(),
+        ApiService.removeLegacyCache(),
+      ]);
       if (!active) return;
       setToken(storedToken);
       setEmail(storedEmail);

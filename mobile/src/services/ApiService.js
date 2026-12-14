@@ -1,8 +1,10 @@
 import { toWibIso } from '../utils/time';
 import { ApiError, getJson, postJson, requestJson } from './http';
-import { STORAGE_KEYS, parseJson, safeGet, safeRemove, safeSet } from './storage';
+import { STORAGE_KEYS, parseJson, removeLegacyCache, safeGet, safeRemove, safeSet } from './storage';
 import { mapLogin, mapPlaces, mapPrediction, mapTripOptions } from './mappers';
-import { clearCache } from './cache';
+import { getIntegrationBaseUrl } from './integrationUrl';
+import { SEND_TOLERANCE_MS } from '../utils/tripLimit';
+import { forgetPlanLabels, savePlanLabels, withPlanLabels } from './placeLabels';
 
 export { ApiError, errorMessage, messageForStatus, setUnauthorizedHandler } from './http';
 export { STORAGE_KEYS } from './storage';
@@ -13,6 +15,27 @@ export function request(path, { method = 'GET', body, auth = true } = {}) {
 
 function items(data) {
   return data && Array.isArray(data.items) ? data.items : [];
+}
+
+const tripListeners = new Set();
+
+export function onActiveTripChange(listener) {
+  tripListeners.add(listener);
+  return () => tripListeners.delete(listener);
+}
+
+function notifyTripChange() {
+  tripListeners.forEach((listener) => listener());
+}
+
+async function readDiscarded() {
+  const list = parseJson(await safeGet(STORAGE_KEYS.discardedTrips));
+  return Array.isArray(list) ? list : [];
+}
+
+async function writeDiscarded(list) {
+  if (list.length) await safeSet(STORAGE_KEYS.discardedTrips, JSON.stringify(list.slice(-20)));
+  else await safeRemove([STORAGE_KEYS.discardedTrips]);
 }
 
 async function readActiveTrip() {
@@ -38,15 +61,17 @@ export const ApiService = {
   async login(email, password) {
     const data = await postJson('core', '/auth/login', { email, password }, { session: false });
     const result = mapLogin(data);
-    await clearCache();
     await safeSet(STORAGE_KEYS.token, result.token);
     await safeSet(STORAGE_KEYS.email, String(email).trim().toLowerCase());
     return result;
   },
 
   async logout() {
-    await safeRemove([STORAGE_KEYS.token, STORAGE_KEYS.email, STORAGE_KEYS.activeTrip]);
-    await clearCache();
+    await safeRemove([STORAGE_KEYS.token, STORAGE_KEYS.email, STORAGE_KEYS.activeTrip, STORAGE_KEYS.homePlan]);
+  },
+
+  removeLegacyCache() {
+    return removeLegacyCache();
   },
 
   getToken() {
@@ -74,23 +99,48 @@ export const ApiService = {
   },
 
   async getPlans() {
-    return items(await request('/plans'));
+    return withPlanLabels(items(await request('/plans')));
   },
 
-  addPlan(plan) {
-    return request('/plans', { method: 'POST', body: plan });
+  async addPlan(plan) {
+    const saved = await request('/plans', { method: 'POST', body: plan });
+    if (saved && saved.id != null) await savePlanLabels(saved.id, plan);
+    return saved;
   },
 
-  updatePlan(id, plan) {
-    return request(`/plans/${id}`, { method: 'PUT', body: plan });
+  async updatePlan(id, plan) {
+    const result = await request(`/plans/${id}`, { method: 'PUT', body: plan });
+    await savePlanLabels(id, plan);
+    return result;
   },
 
-  deletePlan(id) {
-    return request(`/plans/${id}`, { method: 'DELETE' });
+  async deletePlan(id) {
+    const result = await request(`/plans/${id}`, { method: 'DELETE' });
+    await forgetPlanLabels(id);
+    if ((await safeGet(STORAGE_KEYS.homePlan)) === String(id)) await safeRemove([STORAGE_KEYS.homePlan]);
+    return result;
+  },
+
+  async getHomePlanId() {
+    return (await safeGet(STORAGE_KEYS.homePlan)) || null;
+  },
+
+  async setHomePlanId(id) {
+    if (id == null) await safeRemove([STORAGE_KEYS.homePlan]);
+    else await safeSet(STORAGE_KEYS.homePlan, String(id));
   },
 
   predict({ origin, destination, vehicle, targetArrival }) {
     return request('/predict', { method: 'POST', body: { origin, destination, vehicle, targetArrival } });
+  },
+
+  getIntegrationBaseUrl() {
+    return getIntegrationBaseUrl();
+  },
+
+  async testIntegration(baseUrl) {
+    const data = await getJson('integration', '/health', { baseUrl });
+    return { ok: Boolean(data && data.status === 'ok'), service: data && data.service };
   },
 
   async searchPlaces({ lat, lon, radius = 800, limit = 5, category } = {}) {
@@ -104,6 +154,12 @@ export const ApiService = {
     return mapTripOptions(data);
   },
 
+  async predictDirect({ origin, destination, vehicle, targetArrival }, token) {
+    const body = { origin, destination, vehicle, targetArrival: isoWithZone(targetArrival) };
+    const data = await postJson('core', '/predict', body, { token, session: true });
+    return mapPrediction(data);
+  },
+
   async predictWalkToStop({ origin, boardingStopLocation, targetArrival }, token) {
     const body = {
       origin,
@@ -115,7 +171,7 @@ export const ApiService = {
     return mapPrediction(data);
   },
 
-  async startTrip({ origin, destination, vehicle }) {
+  async startTrip({ origin, destination, vehicle, expectedMinutes = null, originName = null, destinationName = null }) {
     let id;
     let resumed = false;
     try {
@@ -123,6 +179,14 @@ export const ApiService = {
       id = data && data.id;
     } catch (error) {
       if (error instanceof ApiError && error.status === 409 && error.data && error.data.id != null) {
+        if ((await readDiscarded()).includes(error.data.id)) {
+          throw new ApiError({
+            kind: 'stale_trip',
+            status: 409,
+            data: { id: error.data.id },
+            message: 'Perjalanan lama yang tidak disimpan masih tercatat aktif di server.',
+          });
+        }
         id = error.data.id;
         resumed = true;
       } else {
@@ -133,23 +197,63 @@ export const ApiService = {
     const existing = await readActiveTrip();
     const trip = existing && existing.id === id
       ? existing
-      : { id, startedAt: Date.now(), origin, destination, vehicle };
+      : { id, startedAt: Date.now(), origin, destination, vehicle, expectedMinutes, originName, destinationName };
     await safeSet(STORAGE_KEYS.activeTrip, JSON.stringify(trip));
+    notifyTripChange();
     return { ...trip, resumed };
   },
 
   async finishTrip(id) {
     const data = await request(`/trips/${id}/finish`, { method: 'POST' });
     await safeRemove([STORAGE_KEYS.activeTrip]);
+    notifyTripChange();
     return data;
   },
 
   async clearActiveTrip() {
     await safeRemove([STORAGE_KEYS.activeTrip]);
+    notifyTripChange();
+  },
+
+  async resolveOverdueTrip(trip, { arrivedAt = null, now = Date.now() } = {}) {
+    if (arrivedAt != null && now - arrivedAt <= SEND_TOLERANCE_MS) {
+      try {
+        const data = await ApiService.finishTrip(trip.id);
+        const seconds = data && typeof data.durationSeconds === 'number' ? data.durationSeconds : Math.round((now - trip.startedAt) / 1000);
+        return { sent: true, durationSeconds: seconds };
+      } catch (error) {
+        if (!(error instanceof ApiError && error.status === 404)) throw error;
+      }
+    }
+    const discarded = await readDiscarded();
+    if (!discarded.includes(trip.id)) await writeDiscarded([...discarded, trip.id]);
+    await ApiService.clearActiveTrip();
+    return { sent: false, durationSeconds: arrivedAt != null ? Math.max(0, Math.round((arrivedAt - trip.startedAt) / 1000)) : null };
+  },
+
+  async closeStaleTrip(id) {
+    try {
+      await request(`/trips/${id}/finish`, { method: 'POST' });
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 404)) throw error;
+    }
+    await writeDiscarded((await readDiscarded()).filter((x) => x !== id));
   },
 
   getActiveTrip() {
     return readActiveTrip();
+  },
+
+  async loadActiveTrip() {
+    const [trip, favorites] = await Promise.all([readActiveTrip(), ApiService.getFavorites()]);
+    return { trip, favorites };
+  },
+
+  async getConfirmedActiveTrip() {
+    const stored = await readActiveTrip();
+    if (!stored) return null;
+    const { trip } = await ApiService.loadActiveTrip();
+    return trip;
   },
 
   reportCondition(kind, location) {

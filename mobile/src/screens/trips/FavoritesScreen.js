@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Alert, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -18,19 +18,17 @@ export default function FavoritesScreen({ navigation }) {
   const [places, setPlaces] = useState([]);
   const [refreshing, setRefreshing] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
-  const loaded = useRef(false);
-
-  const load = useCallback(async () => {
-    if (!loaded.current) setStatus('loading');
+  const load = useCallback(async ({ quiet = false } = {}) => {
+    if (!quiet) setStatus('loading');
     try {
       const items = await ApiService.getFavorites();
       setPlaces(items);
       setError(null);
-      loaded.current = true;
       setStatus('ready');
     } catch (e) {
+      setPlaces([]);
       setError(errorMessage(e));
-      setStatus(loaded.current ? 'ready' : 'error');
+      setStatus('error');
     }
   }, []);
 
@@ -42,7 +40,7 @@ export default function FavoritesScreen({ navigation }) {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await load();
+    await load({ quiet: true });
     setRefreshing(false);
   };
 
@@ -118,7 +116,6 @@ export default function FavoritesScreen({ navigation }) {
       {places.length > 0 ? (
         <PrimaryButton title="Tambah Tempat" icon="add" onPress={() => navigation.navigate('EditPlace')} style={styles.add} />
       ) : null}
-      {error && status === 'ready' ? <Text style={styles.stale}>Gagal memperbarui: {error}</Text> : null}
       {body}
     </Screen>
   );
@@ -162,11 +159,5 @@ const styles = StyleSheet.create({
   delete: {
     padding: spacing.xs,
     marginLeft: spacing.sm,
-  },
-  stale: {
-    marginBottom: spacing.md,
-    fontFamily: fonts.sans,
-    fontSize: 14,
-    color: colors.danger,
   },
 });

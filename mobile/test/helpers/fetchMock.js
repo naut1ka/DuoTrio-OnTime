@@ -20,7 +20,7 @@ export function mockFetch(routes) {
 }
 
 export function requestBody(fetchFn, match) {
-  const call = fetchFn.mock.calls.filter(([url]) => url.includes(match)).pop();
+  const call = fetchFn.mock.calls.filter(([url, init]) => url.includes(match) && init && init.body !== undefined).pop();
   return call ? JSON.parse(call[1].body) : null;
 }
 
