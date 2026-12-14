@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Alert, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,9 +9,11 @@ import PrimaryButton from '../../components/PrimaryButton';
 import EmptyState from '../../components/EmptyState';
 import ErrorState from '../../components/ErrorState';
 import LoadingState from '../../components/LoadingState';
+import OverdueTripBanner from '../../components/OverdueTripBanner';
 import ApiService, { errorMessage } from '../../services/ApiService';
 import { formatClock, formatDate, formatHHMM, formatWeekdays } from '../../utils/time';
-import { placeName, vehicleIcon, vehicleLabel } from '../../utils/places';
+import { needsPlaceName, placeName, vehicleIcon, vehicleLabel } from '../../utils/places';
+import usePlaceNames from '../../hooks/usePlaceNames';
 import { colors, fonts, spacing } from '../../theme';
 
 export default function MyTripsScreen({ navigation }) {
@@ -21,10 +23,8 @@ export default function MyTripsScreen({ navigation }) {
   const [favorites, setFavorites] = useState([]);
   const [refreshing, setRefreshing] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
-  const loaded = useRef(false);
-
-  const load = useCallback(async () => {
-    if (!loaded.current) setStatus('loading');
+  const load = useCallback(async ({ quiet = false } = {}) => {
+    if (!quiet) setStatus('loading');
     try {
       const [planItems, favItems] = await Promise.all([
         ApiService.getPlans(),
@@ -33,11 +33,12 @@ export default function MyTripsScreen({ navigation }) {
       setPlans(planItems);
       setFavorites(favItems);
       setError(null);
-      loaded.current = true;
       setStatus('ready');
     } catch (e) {
+      setPlans([]);
+      setFavorites([]);
       setError(errorMessage(e));
-      setStatus(loaded.current ? 'ready' : 'error');
+      setStatus('error');
     }
   }, []);
 
@@ -49,12 +50,12 @@ export default function MyTripsScreen({ navigation }) {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await load();
+    await load({ quiet: true });
     setRefreshing(false);
   };
 
   const confirmDelete = (plan) => {
-    Alert.alert('Hapus perjalanan?', 'Rencana ini akan dihapus permanen.', [
+    Alert.alert('Hapus rute rutin?', 'Rute ini akan dihapus permanen.', [
       { text: 'Batal', style: 'cancel' },
       {
         text: 'Hapus',
@@ -74,6 +75,13 @@ export default function MyTripsScreen({ navigation }) {
     ]);
   };
 
+  const unnamed = plans
+    .flatMap((p) => [[p.origin, p.originName], [p.destination, p.destinationName]])
+    .filter(([point, label]) => needsPlaceName(favorites, point, label))
+    .map(([point]) => point);
+  const lookedUp = usePlaceNames(status === 'ready' ? unnamed : []);
+  const nameOf = (point, label) => placeName(favorites, point, label, lookedUp(point));
+
   const routines = plans.filter((p) => p.kind === 'routine');
   const onces = plans.filter((p) => p.kind === 'once');
 
@@ -82,18 +90,18 @@ export default function MyTripsScreen({ navigation }) {
       key={plan.id}
       style={styles.card}
       onPress={() => navigation.navigate('TripForm', { plan })}
-      accessibilityLabel="Ubah perjalanan"
+      accessibilityLabel="Ubah rute rutin"
     >
       <View style={styles.cardTop}>
         <Text style={styles.route} numberOfLines={2}>
-          {placeName(favorites, plan.origin)} <Text style={styles.arrow}>→</Text> {placeName(favorites, plan.destination)}
+          {nameOf(plan.origin, plan.originName)} <Text style={styles.arrow}>→</Text> {nameOf(plan.destination, plan.destinationName)}
         </Text>
         <Pressable
           onPress={() => confirmDelete(plan)}
           disabled={deletingId === plan.id}
           hitSlop={10}
           accessibilityRole="button"
-          accessibilityLabel="Hapus perjalanan"
+          accessibilityLabel="Hapus rute rutin"
           style={styles.deleteBtn}
         >
           <Ionicons name="trash-outline" size={22} color={deletingId === plan.id ? colors.border : colors.danger} />
@@ -123,19 +131,19 @@ export default function MyTripsScreen({ navigation }) {
     body = (
       <EmptyState
         icon="map-outline"
-        title="Belum ada rencana perjalanan"
-        message="Simpan perjalanan rutin seperti ke kampus, atau perjalanan sekali jalan."
-        actionLabel="Tambah Perjalanan"
+        title="Belum ada rute rutin"
+        message="Simpan rute yang sering kamu tempuh, misal kos ke kampus."
+        actionLabel="Tambah Rute Rutin"
         onAction={() => navigation.navigate('TripForm')}
       />
     );
   } else {
     body = (
       <>
-        <SectionTitle>Rutin</SectionTitle>
-        {routines.length ? routines.map(renderPlan) : <Text style={styles.none}>Belum ada perjalanan rutin.</Text>}
+        <SectionTitle>Tiap minggu</SectionTitle>
+        {routines.length ? routines.map(renderPlan) : <Text style={styles.none}>Belum ada rute mingguan.</Text>}
         <SectionTitle>Sekali jalan</SectionTitle>
-        {onces.length ? onces.map(renderPlan) : <Text style={styles.none}>Belum ada perjalanan sekali jalan.</Text>}
+        {onces.length ? onces.map(renderPlan) : <Text style={styles.none}>Belum ada rute sekali jalan.</Text>}
       </>
     );
   }
@@ -143,12 +151,13 @@ export default function MyTripsScreen({ navigation }) {
   return (
     <Screen
       topInset
-      title="Perjalanan"
-      subtitle="Rencana yang kamu simpan"
+      title="Rute Rutin"
+      subtitle="Rute yang kamu tempuh berulang, misal kos ke kampus. Dipakai untuk pengingat berangkat dan melatih prediksi."
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} />}
     >
+      <OverdueTripBanner />
       <View style={styles.actions}>
-        <PrimaryButton title="Tambah Perjalanan" icon="add" onPress={() => navigation.navigate('TripForm')} style={styles.flex} />
+        <PrimaryButton title="Tambah Rute Rutin" icon="add" onPress={() => navigation.navigate('TripForm')} style={styles.flex} />
       </View>
       <PrimaryButton
         title="Kelola Tempat Favorit"
@@ -157,7 +166,6 @@ export default function MyTripsScreen({ navigation }) {
         compact
         onPress={() => navigation.navigate('Favorites')}
       />
-      {error && status === 'ready' ? <Text style={styles.stale}>Gagal memperbarui: {error}</Text> : null}
       {body}
     </Screen>
   );
@@ -202,11 +210,5 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: colors.textSecondary,
     marginBottom: spacing.sm,
-  },
-  stale: {
-    marginTop: spacing.md,
-    fontFamily: fonts.sans,
-    fontSize: 14,
-    color: colors.danger,
   },
 });

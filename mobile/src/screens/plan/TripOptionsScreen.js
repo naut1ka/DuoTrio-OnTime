@@ -7,32 +7,51 @@ import Chip from '../../components/Chip';
 import LoadingState from '../../components/LoadingState';
 import NoticeBanner from '../../components/NoticeBanner';
 import RequestError from '../../components/RequestError';
-import CachedNotice from '../../components/CachedNotice';
-import useCachedRequest from '../../hooks/useCachedRequest';
+import PrimaryButton from '../../components/PrimaryButton';
+import useRequest from '../../hooks/useRequest';
 import ApiService from '../../services/ApiService';
-import { cacheKey } from '../../services/cache';
 import { etaLabel } from '../../services/mappers';
 import { formatDistance, vehicleIcon, vehicleLabel } from '../../utils/places';
 import { formatClock, formatDate } from '../../utils/time';
 import { colors, fonts, spacing, type } from '../../theme';
 
 export default function TripOptionsScreen({ navigation, route }) {
-  const { origin, originLabel, vehicle, targetArrival, destination } = route.params;
-  const trip = useCachedRequest();
+  const { origin, originLabel, vehicle, targetArrival, destination, fromTripForm } = route.params;
+
+  const saveAsRoutine = () =>
+    navigation.navigate('TripForm', {
+      prefill: {
+        origin: { name: originLabel, location: origin },
+        destination: { name: destination.name, location: destination.location },
+        vehicle,
+      },
+    });
+  const trip = useRequest();
+  const direct = useRequest();
 
   const load = useCallback(() => {
     const body = { origin, destination: destination.location, vehicle, targetArrival, stopRadiusM: 800 };
-    trip.run(cacheKey('trip-options', body), () => ApiService.getTripOptions(body), {
-      maxAgeMs: 6 * 60 * 60 * 1000,
-      usable: () => Date.parse(targetArrival) > Date.now(),
-    });
+    trip.run(() => ApiService.getTripOptions(body));
   }, [origin, destination, vehicle, targetArrival, trip.run]);
+
+  const loadDirect = useCallback(() => {
+    const body = { origin, destination: destination.location, vehicle, targetArrival };
+    direct.run(() => ApiService.predictDirect(body));
+  }, [origin, destination, vehicle, targetArrival, direct.run]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  const data = trip.result ? trip.result.data : null;
+  const unavailable = trip.status === 'error' && trip.error && trip.error.status === 503;
+
+  useEffect(() => {
+    if (unavailable) loadDirect();
+    else direct.reset();
+  }, [unavailable, loadDirect, direct.reset]);
+
+  const data = trip.data;
+  const partial = unavailable ? direct.data : null;
 
   return (
     <Screen>
@@ -43,11 +62,34 @@ export default function TripOptionsScreen({ navigation, route }) {
         <Text style={styles.target}>
           Target tiba {formatClock(targetArrival)} WIB · {formatDate(targetArrival)}
         </Text>
+        {fromTripForm ? null : (
+          <PrimaryButton
+            title="Simpan jadi rute rutin"
+            icon="repeat"
+            variant="secondary"
+            compact
+            onPress={saveAsRoutine}
+            style={styles.saveRoutine}
+          />
+        )}
       </View>
 
       {trip.loading ? <LoadingState skeleton rows={2} /> : null}
-      {trip.status === 'error' ? <RequestError error={trip.error} onRetry={load} /> : null}
-      <CachedNotice result={trip.result} onRetry={load} />
+      {trip.status === 'error' && !partial && !(unavailable && direct.loading) ? <RequestError error={trip.error} onRetry={load} /> : null}
+
+      {unavailable && direct.loading ? <LoadingState skeleton rows={1} /> : null}
+      {partial ? (
+        <>
+          <NoticeBanner
+            icon="cloud-offline-outline"
+            title="Sebagian layanan sedang tidak tersedia"
+            message="Layanan integrasi membalas 503, jadi opsi bus Bis.In belum bisa ditampilkan. Prediksi perjalanan langsung dari server OnTime tetap tersedia."
+            actionLabel="Coba lagi"
+            onAction={load}
+          />
+          <DirectCard prediction={partial} vehicle={vehicle} />
+        </>
+      ) : null}
 
       {data ? (
         <>
@@ -158,6 +200,9 @@ const styles = StyleSheet.create({
   },
   arrow: {
     color: colors.primary,
+  },
+  saveRoutine: {
+    marginTop: spacing.md,
   },
   target: {
     marginTop: spacing.xs,

@@ -7,13 +7,16 @@ import Chip from '../../components/Chip';
 import TextField from '../../components/TextField';
 import PrimaryButton from '../../components/PrimaryButton';
 import SegmentedControl from '../../components/SegmentedControl';
-import EmptyState from '../../components/EmptyState';
 import ErrorState, { ErrorBanner } from '../../components/ErrorState';
 import LoadingState from '../../components/LoadingState';
+import LocationPicker, { locationLabel } from '../../components/LocationPicker';
+import useSingleFlight from '../../hooks/useSingleFlight';
 import ApiService, { errorMessage } from '../../services/ApiService';
-import { WEEKDAYS, combineWib, splitIsoToInputs, todayInput } from '../../utils/time';
-import { VEHICLES, findFavorite, formatCoord } from '../../utils/places';
+import { WEEKDAYS, combineWib, nextOccurrence, splitIsoToInputs, todayInput } from '../../utils/time';
+import { VEHICLES, findFavorite, formatCoord, samePoint } from '../../utils/places';
 import { hasErrors, validateTrip } from '../../utils/validation';
+import { findDuplicatePlan } from '../../utils/plans';
+import { meaningfulName } from '../../utils/geocode';
 import { colors, fonts, spacing } from '../../theme';
 
 const FIELD_LABELS = {
@@ -25,11 +28,15 @@ const FIELD_LABELS = {
   time: 'Jam tiba',
 };
 
-function initialForm(plan) {
-  if (!plan) {
-    return { kind: 'routine', originId: null, destinationId: null, vehicle: 'motorcycle', weekdays: [1, 2, 3, 4, 5], date: todayInput(1), time: '07:00' };
+function initialForm(plan, prefill) {
+  if (!plan && prefill) {
+    const vehicle = VEHICLES.some((v) => v.value === prefill.vehicle) ? prefill.vehicle : null;
+    return { kind: 'routine', vehicle, weekdays: [], date: todayInput(1), time: '' };
   }
-  const base = { kind: plan.kind === 'once' ? 'once' : 'routine', originId: null, destinationId: null, vehicle: plan.vehicle || 'motorcycle' };
+  if (!plan) {
+    return { kind: 'routine', vehicle: 'motorcycle', weekdays: [1, 2, 3, 4, 5], date: todayInput(1), time: '07:00' };
+  }
+  const base = { kind: plan.kind === 'once' ? 'once' : 'routine', vehicle: plan.vehicle || 'motorcycle' };
   if (base.kind === 'routine') {
     return { ...base, weekdays: Array.isArray(plan.weekdays) ? plan.weekdays : [], date: todayInput(1), time: plan.arrivalTime || '' };
   }
@@ -41,25 +48,42 @@ function buildOptions(favorites, plan) {
   const options = favorites.map((f) => ({ id: f.id, name: f.name, location: f.location }));
   if (plan) {
     if (!findFavorite(favorites, plan.origin)) {
-      options.push({ id: '__origin', name: `Asal tersimpan (${formatCoord(plan.origin)})`, location: plan.origin });
+      options.push({ id: '__origin', name: plan.originName || `Lokasi (${formatCoord(plan.origin)})`, location: plan.origin });
     }
     if (!findFavorite(favorites, plan.destination)) {
-      options.push({ id: '__destination', name: `Tujuan tersimpan (${formatCoord(plan.destination)})`, location: plan.destination });
+      options.push({ id: '__destination', name: plan.destinationName || `Lokasi (${formatCoord(plan.destination)})`, location: plan.destination });
     }
   }
   return options;
 }
 
+function prefillValue(favorites, place, source) {
+  if (!place || !Array.isArray(place.location)) return null;
+  const fav = findFavorite(favorites, place.location);
+  if (fav) return favoriteValue(fav);
+  const name = meaningfulName(place.name);
+  return { source, name: name || '', location: place.location, labelStatus: name ? 'edited' : 'failed' };
+}
+
+function favoriteValue(option) {
+  return option ? { source: 'favorite', id: option.id, name: option.name, location: option.location } : null;
+}
+
 export default function TripFormScreen({ navigation, route }) {
   const plan = route.params ? route.params.plan : null;
+  const prefill = !plan && route.params ? route.params.prefill : null;
   const [status, setStatus] = useState('loading');
   const [loadError, setLoadError] = useState(null);
   const [favorites, setFavorites] = useState([]);
-  const [form, setForm] = useState(() => initialForm(plan));
+  const [form, setForm] = useState(() => initialForm(plan, prefill));
+  const [origin, setOrigin] = useState(null);
+  const [destination, setDestination] = useState(null);
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState(null);
-  const [saving, setSaving] = useState(false);
   const [initialized, setInitialized] = useState(false);
+  const [favSave, setFavSave] = useState({ status: 'idle', error: null });
+  const [runSave, saving] = useSingleFlight();
+  const [runFavorite, savingFavorite] = useSingleFlight();
 
   const options = useMemo(() => buildOptions(favorites, plan), [favorites, plan]);
 
@@ -71,6 +95,7 @@ export default function TripFormScreen({ navigation, route }) {
       setLoadError(null);
       setStatus('ready');
     } catch (e) {
+      setFavorites([]);
       setLoadError(errorMessage(e));
       setStatus('error');
     }
@@ -86,15 +111,30 @@ export default function TripFormScreen({ navigation, route }) {
     setInitialized(true);
     if (plan) {
       const opts = buildOptions(favorites, plan);
-      const o = opts.find((x) => x.id === '__origin') || findFavorite(favorites, plan.origin);
-      const d = opts.find((x) => x.id === '__destination') || findFavorite(favorites, plan.destination);
-      setForm((f) => ({ ...f, originId: o ? o.id : null, destinationId: d ? d.id : null }));
+      setOrigin(favoriteValue(opts.find((x) => x.id === '__origin') || findFavorite(favorites, plan.origin)));
+      setDestination(favoriteValue(opts.find((x) => x.id === '__destination') || findFavorite(favorites, plan.destination)));
+    } else if (prefill) {
+      setOrigin(prefillValue(favorites, prefill.origin, 'map'));
+      setDestination(prefillValue(favorites, prefill.destination, 'places'));
     }
   }
 
+  const clearError = (field) => setErrors((e) => (e[field] ? { ...e, [field]: undefined } : e));
+
   const update = (patch, field) => {
     setForm((f) => ({ ...f, ...patch }));
-    if (field && errors[field]) setErrors((e) => ({ ...e, [field]: undefined }));
+    if (field) clearError(field);
+  };
+
+  const changeOrigin = (value) => {
+    setOrigin(value);
+    clearError('origin');
+  };
+
+  const changeDestination = (value) => {
+    setDestination(value);
+    if (!value || !destination || !samePoint(value.location, destination.location)) setFavSave({ status: 'idle', error: null });
+    clearError('destination');
   };
 
   const toggleDay = (day) => {
@@ -104,64 +144,156 @@ export default function TripFormScreen({ navigation, route }) {
     update({ weekdays: next }, 'weekdays');
   };
 
-  const submit = async () => {
-    const found = validateTrip(form);
+  const openSearch = () => {
+    if (!origin) {
+      setErrors((e) => ({ ...e, destination: 'Pilih asal dulu, tempat wisata dicari di sekitar asal.' }));
+      return;
+    }
+    navigation.navigate('PlaceSearch', {
+      origin: origin.location,
+      originLabel: locationLabel(origin),
+      returnTo: route.name,
+      returnTarget: 'destination',
+    });
+  };
+
+  const saveFavorite = () =>
+    runFavorite(async () => {
+      const name = String(destination.name || '').trim();
+      if (!name || name.length > 80) {
+        setFavSave({ status: 'idle', error: 'Isi Nama lokasi dulu, maksimal 80 karakter.' });
+        return;
+      }
+      setFavSave({ status: 'idle', error: null });
+      try {
+        await ApiService.addFavorite({ name, location: destination.location });
+        setFavSave({ status: 'saved', error: null });
+      } catch (e) {
+        setFavSave({ status: 'idle', error: errorMessage(e) });
+      }
+    });
+
+  const validate = () => {
+    const found = validateTrip({ ...form, originId: origin ? 'origin' : null, destinationId: destination ? 'destination' : null });
+    if (!found.destination && origin && destination && samePoint(origin.location, destination.location)) {
+      found.destination = 'Tujuan harus berbeda dari asal.';
+    }
     const clean = Object.fromEntries(Object.entries(found).filter(([, v]) => v));
     setErrors(clean);
+    return clean;
+  };
+
+  const submit = () =>
+    runSave(async () => {
+      setSubmitError(null);
+      if (hasErrors(validate())) return;
+      const payload = {
+        kind: form.kind,
+        origin: origin.location,
+        destination: destination.location,
+        vehicle: form.vehicle,
+      };
+      const originName = meaningfulName(origin.name);
+      const destinationName = meaningfulName(destination.name);
+      if (originName) payload.originName = originName;
+      if (destinationName) payload.destinationName = destinationName;
+      if (form.kind === 'routine') {
+        payload.weekdays = form.weekdays;
+        payload.arrivalTime = form.time.trim();
+      } else {
+        payload.targetArrival = combineWib(form.date, form.time).iso;
+      }
+      try {
+        const existing = await ApiService.getPlans().catch(() => []);
+        if (findDuplicatePlan(existing, payload, plan ? plan.id : null)) {
+          setSubmitError('Rute rutin ini sudah ada.');
+          return;
+        }
+        if (plan) await ApiService.updatePlan(plan.id, payload);
+        else await ApiService.addPlan(payload);
+        navigation.goBack();
+      } catch (e) {
+        setSubmitError(errorMessage(e));
+      }
+    });
+
+  const showBusOptions = () => {
     setSubmitError(null);
-    if (hasErrors(clean)) return;
-    const origin = options.find((o) => o.id === form.originId);
-    const destination = options.find((o) => o.id === form.destinationId);
-    const payload = {
-      kind: form.kind,
+    if (hasErrors(validate())) return;
+    const occurrence = form.kind === 'routine'
+      ? nextOccurrence({ kind: 'routine', weekdays: form.weekdays, arrivalTime: form.time.trim() })
+      : nextOccurrence({ kind: 'once', targetArrival: combineWib(form.date, form.time).iso });
+    if (!occurrence) {
+      setErrors((e) => ({ ...e, time: 'Belum ada jadwal tiba dalam 7 hari ke depan.' }));
+      return;
+    }
+    navigation.navigate('TripOptions', {
       origin: origin.location,
-      destination: destination.location,
+      originLabel: locationLabel(origin),
       vehicle: form.vehicle,
-    };
-    if (form.kind === 'routine') {
-      payload.weekdays = form.weekdays;
-      payload.arrivalTime = form.time.trim();
-    } else {
-      payload.targetArrival = combineWib(form.date, form.time).iso;
-    }
-    setSaving(true);
-    try {
-      if (plan) await ApiService.updatePlan(plan.id, payload);
-      else await ApiService.addPlan(payload);
-      navigation.goBack();
-    } catch (e) {
-      setSubmitError(errorMessage(e));
-      setSaving(false);
-    }
+      targetArrival: occurrence.iso,
+      fromTripForm: true,
+      destination: { id: destination.id ?? 'tujuan', name: locationLabel(destination), location: destination.location },
+    });
   };
 
   if (status === 'loading') return <Screen><LoadingState message="Memuat tempat favorit…" /></Screen>;
   if (status === 'error') return <Screen><ErrorState message={loadError} onRetry={load} /></Screen>;
 
-  if (favorites.length === 0 && !plan) {
-    return (
-      <Screen>
-        <EmptyState
-          icon="star-outline"
-          title="Belum ada tempat favorit"
-          message="Simpan minimal dua tempat, misalnya kos dan kampus, untuk dipilih sebagai asal dan tujuan."
-          actionLabel="Tambah Tempat Favorit"
-          onAction={() => navigation.navigate('Favorites')}
-        />
-      </Screen>
-    );
-  }
-
   const errorFields = Object.keys(errors).filter((k) => errors[k]);
+  const emptyFavorites = favorites.length === 0 ? (
+    <Card style={styles.hintCard} onPress={() => navigation.navigate('Favorites')}>
+      <Text style={styles.hintText}>Belum ada tempat favorit. Ketuk untuk menambah, atau pilih cara lain.</Text>
+    </Card>
+  ) : null;
+
+  const placesMode = {
+    value: 'places',
+    label: 'Cari tempat wisata',
+    icon: 'search-outline',
+    render: () => (
+      <PrimaryButton
+        title={destination && destination.source === 'places' ? 'Cari tempat lain' : 'Cari tempat wisata di sekitar asal'}
+        icon="search-outline"
+        variant="secondary"
+        compact
+        onPress={openSearch}
+      />
+    ),
+  };
+
+  const saveFavoriteFooter = favSave.status === 'saved' ? (
+    <Text style={styles.savedText}>Tersimpan sebagai favorit</Text>
+  ) : (
+    <>
+      {favSave.error ? <Text style={styles.error}>{favSave.error}</Text> : null}
+      <PrimaryButton
+        title="Simpan sebagai favorit (opsional)"
+        icon="star-outline"
+        variant="secondary"
+        compact
+        onPress={saveFavorite}
+        loading={savingFavorite}
+        style={styles.fieldTop}
+      />
+    </>
+  );
 
   return (
     <Screen
-      footer={<PrimaryButton title={plan ? 'Simpan Perubahan' : 'Simpan Perjalanan'} onPress={submit} loading={saving} />}
+      footer={<PrimaryButton title={plan ? 'Simpan Perubahan' : 'Simpan Rute Rutin'} onPress={submit} loading={saving} />}
     >
       {errorFields.length ? (
         <ErrorBanner message={`Periksa kembali: ${errorFields.map((k) => FIELD_LABELS[k] || k).join(', ')}.`} />
       ) : null}
       <ErrorBanner message={submitError} />
+      {prefill ? (
+        <Text style={styles.prefillNote}>
+          {prefill.vehicle && !VEHICLES.some((v) => v.value === prefill.vehicle)
+            ? 'Asal dan tujuan sudah terisi. Rute rutin hanya untuk motor atau mobil, jadi pilih kendaraan, hari, dan jam tiba.'
+            : 'Asal, tujuan, dan kendaraan sudah terisi. Tinggal pilih hari dan jam tiba.'}
+        </Text>
+      ) : null}
 
       <SegmentedControl
         options={[
@@ -176,25 +308,31 @@ export default function TripFormScreen({ navigation, route }) {
         style={styles.block}
       />
 
-      <PlacePicker
+      <LocationPicker
+        id="origin"
         label="Asal"
-        options={options}
-        selectedId={form.originId}
-        onSelect={(id) => update({ originId: id }, 'origin')}
+        value={origin}
+        onChange={changeOrigin}
+        favorites={options}
+        favoritesState={emptyFavorites}
+        navigation={navigation}
+        route={route}
         error={errors.origin}
       />
-      <PlacePicker
+      <LocationPicker
+        id="destination"
         label="Tujuan"
-        options={options}
-        selectedId={form.destinationId}
-        onSelect={(id) => update({ destinationId: id }, 'destination')}
+        value={destination}
+        onChange={changeDestination}
+        favorites={options}
+        favoritesState={emptyFavorites}
+        extraModes={[placesMode]}
+        mapCenter={origin ? origin.location : undefined}
+        navigation={navigation}
+        route={route}
         error={errors.destination}
+        footer={saveFavoriteFooter}
       />
-      {favorites.length < 2 ? (
-        <Card style={styles.hintCard} onPress={() => navigation.navigate('Favorites')}>
-          <Text style={styles.hintText}>Perlu tempat lain? Ketuk untuk menambah tempat favorit.</Text>
-        </Card>
-      ) : null}
 
       <Text style={styles.label}>Kendaraan</Text>
       <View style={styles.chipRow}>
@@ -256,25 +394,27 @@ export default function TripFormScreen({ navigation, route }) {
           />
         </>
       )}
+
+      {destination ? (
+        <PrimaryButton
+          title="Lihat opsi bus"
+          icon="bus-outline"
+          variant="secondary"
+          onPress={showBusOptions}
+          style={styles.busButton}
+        />
+      ) : null}
     </Screen>
   );
 }
 
-function PlacePicker({ label, options, selectedId, onSelect, error }) {
-  return (
-    <View style={styles.block}>
-      <Text style={styles.label}>{label}</Text>
-      <View style={styles.chipRow}>
-        {options.map((o) => (
-          <Chip key={String(o.id)} label={o.name} icon="location-outline" selected={selectedId === o.id} onPress={() => onSelect(o.id)} />
-        ))}
-      </View>
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
+  prefillNote: {
+    marginBottom: spacing.md,
+    fontFamily: fonts.sans,
+    fontSize: 16,
+    color: colors.textSecondary,
+  },
   block: {
     marginBottom: spacing.lg,
   },
@@ -296,7 +436,7 @@ const styles = StyleSheet.create({
     color: colors.danger,
   },
   hintCard: {
-    marginBottom: spacing.lg,
+    marginBottom: spacing.md,
     padding: spacing.md,
   },
   hintText: {
@@ -305,6 +445,15 @@ const styles = StyleSheet.create({
     color: colors.primary,
   },
   fieldTop: {
+    marginTop: spacing.lg,
+  },
+  savedText: {
+    marginTop: spacing.md,
+    fontFamily: fonts.sansBold,
+    fontSize: 15,
+    color: colors.primary,
+  },
+  busButton: {
     marginTop: spacing.lg,
   },
 });
