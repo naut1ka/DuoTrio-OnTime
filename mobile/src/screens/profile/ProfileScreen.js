@@ -32,7 +32,7 @@ export default function ProfileScreen({ navigation }) {
   );
 
   const confirmSignOut = () => {
-    Alert.alert('Keluar dari OnTime?', 'Kamu perlu masuk lagi untuk melihat rencana perjalananmu.', [
+    Alert.alert('Keluar dari OnTime?', 'Kamu perlu masuk lagi untuk melihat rute rutinmu.', [
       { text: 'Batal', style: 'cancel' },
       {
         text: 'Keluar',
@@ -61,6 +61,8 @@ export default function ProfileScreen({ navigation }) {
 
       <Card style={styles.menu}>
         <MenuRow icon="star-outline" label="Tempat Favorit" onPress={() => navigation.navigate('Favorites')} />
+        <View style={styles.sep} />
+        <MenuRow icon="settings-outline" label="Pengaturan" onPress={() => navigation.navigate('Settings')} />
         <View style={styles.sep} />
         <MenuRow
           icon={server.state === 'ok' ? 'cloud-done-outline' : server.state === 'down' ? 'cloud-offline-outline' : 'cloud-outline'}

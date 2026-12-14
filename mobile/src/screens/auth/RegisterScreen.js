@@ -51,7 +51,7 @@ export default function RegisterScreen({ navigation }) {
   };
 
   return (
-    <Screen title="Buat akun" subtitle="Simpan rencana perjalananmu dan dapatkan jam berangkat yang aman.">
+    <Screen title="Buat akun" subtitle="Simpan rute rutinmu dan dapatkan jam berangkat yang aman.">
       <ErrorBanner message={formError} />
       <TextField
         label="Email"

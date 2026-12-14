@@ -9,22 +9,18 @@ import PrimaryButton from '../../components/PrimaryButton';
 import EmptyState from '../../components/EmptyState';
 import ErrorState from '../../components/ErrorState';
 import LoadingState from '../../components/LoadingState';
-import ApiService, { errorMessage } from '../../services/ApiService';
-import { formatClock, formatDate, nextOccurrence } from '../../utils/time';
-import { openMaps, placeName, vehicleIcon, vehicleLabel } from '../../utils/places';
+import OverdueTripBanner from '../../components/OverdueTripBanner';
+import useSingleFlight from '../../hooks/useSingleFlight';
+import ApiService, { ApiError, errorMessage } from '../../services/ApiService';
+import { expectedMinutesFrom } from '../../utils/tripLimit';
+import { formatClock, formatDate } from '../../utils/time';
+import { chooseHomePlan } from '../../utils/plans';
+import PlanSwitcher from '../../components/PlanSwitcher';
+import { needsPlaceName, openMaps, placeName, vehicleIcon, vehicleLabel } from '../../utils/places';
+import usePlaceNames from '../../hooks/usePlaceNames';
 import { colors, fonts, radius, spacing, type } from '../../theme';
 
 export const CONFIDENCE_LABEL = { high: 'Tinggi', medium: 'Sedang', low: 'Rendah' };
-
-function pickNextPlan(plans) {
-  const now = new Date();
-  let best = null;
-  for (const plan of plans) {
-    const occ = nextOccurrence(plan, now);
-    if (occ && (!best || occ.date < best.occurrence.date)) best = { plan, occurrence: occ };
-  }
-  return best;
-}
 
 export default function HomeScreen({ navigation }) {
   const [status, setStatus] = useState('loading');
@@ -38,8 +34,11 @@ export default function HomeScreen({ navigation }) {
   const [activeTrip, setActiveTrip] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [homePlanId, setHomePlanId] = useState(null);
+  const [homeMode, setHomeMode] = useState('auto');
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [runStart] = useSingleFlight();
   const requestId = useRef(0);
-  const hasData = useRef(false);
 
   const runPrediction = useCallback(async (target, id) => {
     setPredictionStatus('loading');
@@ -63,29 +62,33 @@ export default function HomeScreen({ navigation }) {
     }
   }, []);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async ({ quiet = false } = {}) => {
     const id = ++requestId.current;
-    if (!hasData.current) setStatus('loading');
+    if (!quiet) setStatus('loading');
     setError(null);
-    ApiService.getActiveTrip().then((trip) => {
-      if (id === requestId.current) setActiveTrip(trip);
-    });
     try {
-      const [planItems, favItems] = await Promise.all([
+      const [planItems, favItems, preferredId, storedTrip] = await Promise.all([
         ApiService.getPlans(),
         ApiService.getFavorites().catch(() => []),
+        ApiService.getHomePlanId(),
+        ApiService.getActiveTrip(),
       ]);
+      if (id !== requestId.current) return;
+      const choice = chooseHomePlan(planItems, preferredId);
+      if (choice.missing) await ApiService.setHomePlanId(null);
       if (id !== requestId.current) return;
       setPlans(planItems);
       setFavorites(favItems);
-      hasData.current = true;
+      setHomePlanId(choice.missing ? null : preferredId);
+      setHomeMode(choice.mode);
+      setActiveTrip(storedTrip);
       if (planItems.length === 0) {
         setNext(null);
         setPrediction(null);
         setStatus('empty');
         return;
       }
-      const picked = pickNextPlan(planItems);
+      const picked = choice.next;
       setNext(picked);
       setStatus('ready');
       if (picked) await runPrediction(picked, id);
@@ -95,8 +98,14 @@ export default function HomeScreen({ navigation }) {
       }
     } catch (e) {
       if (id !== requestId.current) return;
+      setPlans([]);
+      setFavorites([]);
+      setNext(null);
+      setPrediction(null);
+      setPredictionStatus('idle');
+      setActiveTrip(null);
       setError(errorMessage(e));
-      setStatus(hasData.current ? 'ready' : 'error');
+      setStatus('error');
     }
   }, [runPrediction]);
 
@@ -108,22 +117,73 @@ export default function HomeScreen({ navigation }) {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await load();
+    await load({ quiet: true });
     setRefreshing(false);
   };
 
-  const startTrip = async () => {
+  const unnamed = plans
+    .flatMap((p) => [[p.origin, p.originName], [p.destination, p.destinationName]])
+    .filter(([point, label]) => needsPlaceName(favorites, point, label))
+    .map(([point]) => point);
+  const lookedUp = usePlaceNames(unnamed);
+  const nameOf = (point, label) => placeName(favorites, point, label, lookedUp(point));
+
+  const chooseTrip = async (planId) => {
+    setSwitcherOpen(false);
+    const id = ++requestId.current;
+    await ApiService.setHomePlanId(planId);
+    if (id !== requestId.current) return;
+    const choice = chooseHomePlan(plans, planId);
+    setHomePlanId(planId == null ? null : String(planId));
+    setHomeMode(choice.mode);
+    setNext(choice.next);
+    setPrediction(null);
+    if (choice.next) await runPrediction(choice.next, id);
+    else setPredictionStatus('idle');
+  };
+
+  const startTrip = () => runStart(startTripNow);
+
+  const startTripNow = async () => {
     if (!next) return;
     setStarting(true);
+    const { origin, destination, vehicle } = next.plan;
     try {
-      const { origin, destination, vehicle } = next.plan;
-      const trip = await ApiService.startTrip({ origin, destination, vehicle });
+      const trip = await ApiService.startTrip({
+        origin,
+        destination,
+        vehicle,
+        expectedMinutes: expectedMinutesFrom(prediction),
+        originName: nameOf(origin, next.plan.originName),
+        destinationName: nameOf(destination, next.plan.destinationName),
+      });
       setActiveTrip(trip);
       const opened = await openMaps(origin, destination, vehicle);
       if (!opened) Alert.alert('Google Maps', 'Tidak dapat membuka Google Maps di perangkat ini.');
       navigation.navigate('ActiveTrip');
     } catch (e) {
-      Alert.alert('Gagal memulai perjalanan', errorMessage(e));
+      if (e instanceof ApiError && e.kind === 'stale_trip') {
+        Alert.alert(
+          'Perjalanan lama masih aktif di server',
+          'Server hanya bisa menutup perjalanan lama dengan mencatat durasinya sampai sekarang, dan durasi itu akan masuk riwayat prediksi. Tutup perjalanan lama lalu mulai yang baru?',
+          [
+            { text: 'Batal', style: 'cancel' },
+            {
+              text: 'Tutup dan mulai',
+              onPress: async () => {
+                try {
+                  await ApiService.closeStaleTrip(e.data.id);
+                  await startTrip();
+                } catch (err) {
+                  Alert.alert('Gagal memulai perjalanan', errorMessage(err));
+                }
+              },
+            },
+          ],
+        );
+      } else {
+        Alert.alert('Gagal memulai perjalanan', errorMessage(e));
+      }
     } finally {
       setStarting(false);
     }
@@ -140,9 +200,9 @@ export default function HomeScreen({ navigation }) {
     body = (
       <EmptyState
         icon="calendar-outline"
-        title="Belum ada rencana perjalanan"
-        message="Tambahkan rute rutin atau sekali jalan, lalu OnTime akan menghitung jam berangkatmu."
-        actionLabel="Tambah Perjalanan"
+        title="Belum ada rute rutin"
+        message="Tambahkan rute yang sering kamu tempuh, lalu OnTime akan menghitung jam berangkatmu."
+        actionLabel="Tambah Rute Rutin"
         onAction={goToTripForm}
       />
     );
@@ -150,9 +210,9 @@ export default function HomeScreen({ navigation }) {
     body = (
       <EmptyState
         icon="hourglass-outline"
-        title="Tidak ada perjalanan dalam 7 hari ke depan"
-        message={`Kamu punya ${plans.length} rencana, tetapi belum ada yang jatuh dalam seminggu ini.`}
-        actionLabel="Tambah Perjalanan"
+        title="Tidak ada rute rutin dalam 7 hari ke depan"
+        message={`Kamu punya ${plans.length} rute rutin, tetapi belum ada yang jatuh dalam seminggu ini.`}
+        actionLabel="Tambah Rute Rutin"
         onAction={goToTripForm}
       />
     );
@@ -160,7 +220,7 @@ export default function HomeScreen({ navigation }) {
     body = (
       <PredictionCard
         next={next}
-        favorites={favorites}
+        nameOf={nameOf}
         prediction={prediction}
         predictionStatus={predictionStatus}
         predictionError={predictionError}
@@ -168,11 +228,13 @@ export default function HomeScreen({ navigation }) {
         onDetail={() =>
           navigation.navigate('PredictionDetail', {
             prediction,
-            originName: placeName(favorites, next.plan.origin),
-            destinationName: placeName(favorites, next.plan.destination),
+            originName: nameOf(next.plan.origin, next.plan.originName),
+            destinationName: nameOf(next.plan.destination, next.plan.destinationName),
           })
         }
         onStart={startTrip}
+        homeMode={homeMode}
+        onSwitch={() => setSwitcherOpen(true)}
         starting={starting}
         disableStart={Boolean(activeTrip)}
       />
@@ -183,10 +245,10 @@ export default function HomeScreen({ navigation }) {
     <Screen
       topInset
       title="Beranda"
-      subtitle="Jam berangkat untuk perjalanan berikutnya"
+      subtitle="Jam berangkat untuk rute rutin berikutnya"
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} />}
     >
-      {activeTrip ? (
+      {activeTrip && status !== 'loading' ? (
         <Pressable
           onPress={() => navigation.navigate('ActiveTrip')}
           style={({ pressed }) => [styles.banner, pressed && { opacity: 0.85 }]}
@@ -200,29 +262,37 @@ export default function HomeScreen({ navigation }) {
           <Ionicons name="chevron-forward" size={22} color={colors.onPrimary} />
         </Pressable>
       ) : null}
+      <OverdueTripBanner onResolved={load} />
       <PrimaryButton
-        title="Rencanakan perjalanan"
-        icon="navigate-outline"
+        title="Jelajah Tempat"
+        icon="compass-outline"
         onPress={() => navigation.navigate('PlanTrip')}
         style={styles.planButton}
       />
-      {error && status === 'ready' ? (
-        <Text style={styles.staleNote}>Gagal memperbarui: {error}</Text>
-      ) : null}
       {body}
+      <PlanSwitcher
+        visible={switcherOpen}
+        plans={plans}
+        selectedId={homeMode === 'auto' ? null : homePlanId}
+        nameOf={nameOf}
+        onSelect={chooseTrip}
+        onClose={() => setSwitcherOpen(false)}
+      />
     </Screen>
   );
 }
 
 function PredictionCard({
   next,
-  favorites,
+  nameOf,
   prediction,
   predictionStatus,
   predictionError,
   onRetry,
   onDetail,
   onStart,
+  homeMode,
+  onSwitch,
   starting,
   disableStart,
 }) {
@@ -232,11 +302,18 @@ function PredictionCard({
 
   return (
     <Card style={styles.card}>
+      <View style={styles.pickRow}>
+        <Text style={styles.pickLabel}>{homeMode === 'manual' ? 'Pilihanmu' : 'Terdekat'}</Text>
+        <PrimaryButton title="Ganti" icon="swap-horizontal" variant="secondary" compact onPress={onSwitch} />
+      </View>
+      {homeMode === 'unavailable' ? (
+        <Text style={styles.pickNote}>Rute pilihanmu tidak punya jadwal dalam 7 hari ke depan, jadi yang terdekat ditampilkan.</Text>
+      ) : null}
       <View style={styles.routeRow}>
         <Text style={styles.routeText} numberOfLines={2}>
-          {placeName(favorites, plan.origin)}
+          {nameOf(plan.origin, plan.originName)}
           <Text style={styles.arrow}>  →  </Text>
-          {placeName(favorites, plan.destination)}
+          {nameOf(plan.destination, plan.destinationName)}
         </Text>
       </View>
       <View style={styles.metaRow}>
@@ -337,14 +414,27 @@ const styles = StyleSheet.create({
     color: colors.onPrimary,
     opacity: 0.85,
   },
-  staleNote: {
-    fontFamily: fonts.sans,
-    fontSize: 14,
-    color: colors.danger,
-    marginBottom: spacing.md,
-  },
   card: {
     padding: spacing.xl,
+  },
+  pickRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: spacing.md,
+  },
+  pickLabel: {
+    flex: 1,
+    marginRight: spacing.md,
+    fontFamily: fonts.sansBold,
+    fontSize: 14,
+    color: colors.textSecondary,
+  },
+  pickNote: {
+    marginBottom: spacing.md,
+    fontFamily: fonts.sans,
+    fontSize: 14,
+    color: colors.textSecondary,
   },
   routeRow: {
     marginBottom: spacing.md,

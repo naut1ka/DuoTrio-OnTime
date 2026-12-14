@@ -13,8 +13,11 @@ import MyTripsScreen from '../screens/trips/MyTripsScreen';
 import TripFormScreen from '../screens/trips/TripFormScreen';
 import FavoritesScreen from '../screens/trips/FavoritesScreen';
 import EditPlaceScreen from '../screens/trips/EditPlaceScreen';
+import MapPickerScreen from '../screens/trips/MapPickerScreen';
 import ReportScreen from '../screens/report/ReportScreen';
 import ProfileScreen from '../screens/profile/ProfileScreen';
+import SettingsScreen from '../screens/profile/SettingsScreen';
+import OverdueTripGate from '../components/OverdueTripGate';
 import { colors, fonts, stackScreenOptions } from '../theme';
 
 const Tab = createBottomTabNavigator();
@@ -24,7 +27,7 @@ const ReportStack = createNativeStackNavigator();
 const ProfileStack = createNativeStackNavigator();
 
 const tripFormTitle = ({ route }) => ({
-  title: route.params && route.params.plan ? 'Ubah Perjalanan' : 'Tambah Perjalanan',
+  title: route.params && route.params.plan ? 'Ubah Rute Rutin' : 'Tambah Rute Rutin',
 });
 
 const placeTitle = ({ route }) => ({
@@ -37,11 +40,12 @@ function HomeNavigator() {
       <HomeStack.Screen name="Home" component={HomeScreen} options={{ headerShown: false }} />
       <HomeStack.Screen name="PredictionDetail" component={PredictionDetailScreen} options={{ title: 'Detail Prediksi' }} />
       <HomeStack.Screen name="ActiveTrip" component={ActiveTripScreen} options={{ title: 'Perjalanan Aktif' }} />
-      <HomeStack.Screen name="PlanTrip" component={PlanTripScreen} options={{ title: 'Rencanakan' }} />
+      <HomeStack.Screen name="PlanTrip" component={PlanTripScreen} options={{ title: 'Jelajah Tempat' }} />
       <HomeStack.Screen name="PlaceSearch" component={PlaceSearchScreen} options={{ title: 'Pilih Destinasi' }} />
       <HomeStack.Screen name="TripOptions" component={TripOptionsScreen} options={{ title: 'Hasil' }} />
       <HomeStack.Screen name="WalkToStop" component={WalkToStopScreen} options={{ title: 'Jalan ke Halte' }} />
       <HomeStack.Screen name="TripForm" component={TripFormScreen} options={tripFormTitle} />
+      <HomeStack.Screen name="MapPicker" component={MapPickerScreen} options={{ title: 'Pilih di Peta' }} />
       <HomeStack.Screen name="Favorites" component={FavoritesScreen} options={{ title: 'Tempat Favorit' }} />
       <HomeStack.Screen name="EditPlace" component={EditPlaceScreen} options={placeTitle} />
     </HomeStack.Navigator>
@@ -53,6 +57,10 @@ function TripsNavigator() {
     <TripsStack.Navigator screenOptions={stackScreenOptions}>
       <TripsStack.Screen name="MyTrips" component={MyTripsScreen} options={{ headerShown: false }} />
       <TripsStack.Screen name="TripForm" component={TripFormScreen} options={tripFormTitle} />
+      <TripsStack.Screen name="MapPicker" component={MapPickerScreen} options={{ title: 'Pilih di Peta' }} />
+      <TripsStack.Screen name="PlaceSearch" component={PlaceSearchScreen} options={{ title: 'Cari Tempat Wisata' }} />
+      <TripsStack.Screen name="TripOptions" component={TripOptionsScreen} options={{ title: 'Opsi Bus' }} />
+      <TripsStack.Screen name="WalkToStop" component={WalkToStopScreen} options={{ title: 'Jalan ke Halte' }} />
       <TripsStack.Screen name="Favorites" component={FavoritesScreen} options={{ title: 'Tempat Favorit' }} />
       <TripsStack.Screen name="EditPlace" component={EditPlaceScreen} options={placeTitle} />
     </TripsStack.Navigator>
@@ -63,6 +71,7 @@ function ReportNavigator() {
   return (
     <ReportStack.Navigator screenOptions={stackScreenOptions}>
       <ReportStack.Screen name="Report" component={ReportScreen} options={{ headerShown: false }} />
+      <ReportStack.Screen name="MapPicker" component={MapPickerScreen} options={{ title: 'Pilih di Peta' }} />
       <ReportStack.Screen name="Favorites" component={FavoritesScreen} options={{ title: 'Tempat Favorit' }} />
       <ReportStack.Screen name="EditPlace" component={EditPlaceScreen} options={placeTitle} />
     </ReportStack.Navigator>
@@ -73,6 +82,7 @@ function ProfileNavigator() {
   return (
     <ProfileStack.Navigator screenOptions={stackScreenOptions}>
       <ProfileStack.Screen name="Profile" component={ProfileScreen} options={{ headerShown: false }} />
+      <ProfileStack.Screen name="Settings" component={SettingsScreen} options={{ title: 'Pengaturan' }} />
       <ProfileStack.Screen name="Favorites" component={FavoritesScreen} options={{ title: 'Tempat Favorit' }} />
       <ProfileStack.Screen name="EditPlace" component={EditPlaceScreen} options={placeTitle} />
     </ProfileStack.Navigator>
@@ -98,6 +108,7 @@ function TabIcon({ routeName, focused, color, size }) {
 
 export default function AppTabs() {
   return (
+    <OverdueTripGate>
     <Tab.Navigator
       screenOptions={({ route }) => ({
         headerShown: false,
@@ -109,10 +120,11 @@ export default function AppTabs() {
       })}
     >
       <Tab.Screen name="BerandaTab" component={HomeNavigator} options={{ title: 'Beranda' }} />
-      <Tab.Screen name="PerjalananTab" component={TripsNavigator} options={{ title: 'Perjalanan' }} />
+      <Tab.Screen name="PerjalananTab" component={TripsNavigator} options={{ title: 'Rute Rutin' }} />
       <Tab.Screen name="LaporTab" component={ReportNavigator} options={{ title: 'Lapor' }} />
       <Tab.Screen name="ProfilTab" component={ProfileNavigator} options={{ title: 'Profil' }} />
     </Tab.Navigator>
+    </OverdueTripGate>
   );
 }
 

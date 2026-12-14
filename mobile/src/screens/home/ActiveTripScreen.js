@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import Screen from '../../components/Screen';
@@ -7,10 +7,13 @@ import Chip from '../../components/Chip';
 import PrimaryButton from '../../components/PrimaryButton';
 import EmptyState from '../../components/EmptyState';
 import LoadingState from '../../components/LoadingState';
-import { ErrorBanner } from '../../components/ErrorState';
+import ErrorState, { ErrorBanner } from '../../components/ErrorState';
+import OverdueTripPrompt from '../../components/OverdueTripPrompt';
+import useSingleFlight from '../../hooks/useSingleFlight';
 import ApiService, { ApiError, errorMessage } from '../../services/ApiService';
 import { formatClock, formatDurationText, formatElapsed } from '../../utils/time';
 import { openMaps, placeName, vehicleIcon, vehicleLabel } from '../../utils/places';
+import { isTripOverdue } from '../../utils/tripLimit';
 import { colors, fonts, spacing, type } from '../../theme';
 
 export default function ActiveTripScreen({ navigation }) {
@@ -19,28 +22,38 @@ export default function ActiveTripScreen({ navigation }) {
   const [loading, setLoading] = useState(true);
   const [now, setNow] = useState(Date.now());
   const [finishing, setFinishing] = useState(false);
+  const [runFinish] = useSingleFlight();
   const [error, setError] = useState(null);
   const [result, setResult] = useState(null);
+  const [loadError, setLoadError] = useState(null);
+  const loadId = useRef(0);
+
+  const load = useCallback(async () => {
+    const id = ++loadId.current;
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const data = await ApiService.loadActiveTrip();
+      if (id !== loadId.current) return;
+      setTrip(data.trip);
+      setFavorites(data.favorites);
+    } catch (e) {
+      if (id !== loadId.current) return;
+      setTrip(null);
+      setFavorites([]);
+      setLoadError(errorMessage(e));
+    } finally {
+      if (id === loadId.current) setLoading(false);
+    }
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
-      let active = true;
-      (async () => {
-        const stored = await ApiService.getActiveTrip();
-        if (!active) return;
-        setTrip(stored);
-        setLoading(false);
-        try {
-          const favs = await ApiService.getFavorites();
-          if (active) setFavorites(favs);
-        } catch {
-          return;
-        }
-      })();
+      load();
       return () => {
-        active = false;
+        loadId.current += 1;
       };
-    }, []),
+    }, [load]),
   );
 
   useEffect(() => {
@@ -51,7 +64,9 @@ export default function ActiveTripScreen({ navigation }) {
 
   const backHome = () => navigation.popToTop();
 
-  const finish = async () => {
+  const finish = () => runFinish(finishNow);
+
+  const finishNow = async () => {
     if (!trip) return;
     setFinishing(true);
     setError(null);
@@ -84,6 +99,7 @@ export default function ActiveTripScreen({ navigation }) {
   };
 
   if (loading) return <Screen><LoadingState /></Screen>;
+  if (loadError) return <Screen><ErrorState message={loadError} onRetry={load} /></Screen>;
 
   if (!trip) {
     return (
@@ -123,14 +139,18 @@ export default function ActiveTripScreen({ navigation }) {
         <Text style={styles.started}>Mulai pukul {formatClock(trip.startedAt)} WIB</Text>
         <View style={styles.divider} />
         <Text style={styles.route}>
-          {placeName(favorites, trip.origin)} <Text style={styles.arrow}>→</Text> {placeName(favorites, trip.destination)}
+          {placeName(favorites, trip.origin, trip.originName)} <Text style={styles.arrow}>→</Text> {placeName(favorites, trip.destination, trip.destinationName)}
         </Text>
         <View style={styles.chips}>
           <Chip icon={vehicleIcon(trip.vehicle)} label={vehicleLabel(trip.vehicle)} />
         </View>
       </Card>
 
-      <PrimaryButton title="Sampai" icon="flag" onPress={finish} loading={finishing} style={styles.button} />
+      {isTripOverdue(trip, now) ? (
+        <OverdueTripPrompt trip={trip} now={now} onResolved={backHome} style={styles.button} />
+      ) : (
+        <PrimaryButton title="Sampai" icon="flag" onPress={finish} loading={finishing} style={styles.button} />
+      )}
       <PrimaryButton
         title="Buka Google Maps lagi"
         icon="map-outline"
