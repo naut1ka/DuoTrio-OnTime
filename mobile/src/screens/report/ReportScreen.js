@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import Screen, { SectionTitle } from '../../components/Screen';
-import Chip from '../../components/Chip';
-import EmptyState from '../../components/EmptyState';
+import Card from '../../components/Card';
+import LocationPicker, { locationLabel } from '../../components/LocationPicker';
 import ErrorState, { ErrorBanner } from '../../components/ErrorState';
 import LoadingState from '../../components/LoadingState';
+import useSingleFlight from '../../hooks/useSingleFlight';
 import ApiService, { errorMessage } from '../../services/ApiService';
 import { formatClock } from '../../utils/time';
 import { colors, fonts, radius, shadow, spacing } from '../../theme';
@@ -18,29 +19,33 @@ const KINDS = [
 
 const KIND_LABEL = { traffic: 'Macet parah', flood: 'Banjir/genangan' };
 
-export default function ReportScreen({ navigation }) {
+export default function ReportScreen({ navigation, route }) {
   const [status, setStatus] = useState('loading');
   const [error, setError] = useState(null);
   const [places, setPlaces] = useState([]);
-  const [selectedId, setSelectedId] = useState(null);
+  const [location, setLocation] = useState(null);
   const [sending, setSending] = useState(null);
   const [sent, setSent] = useState(null);
   const [sendError, setSendError] = useState(null);
   const [nearby, setNearby] = useState(null);
-  const loaded = useRef(false);
-
+  const [runSend] = useSingleFlight();
   const load = useCallback(async () => {
-    if (!loaded.current) setStatus('loading');
+    setStatus('loading');
     try {
       const items = await ApiService.getFavorites();
       setPlaces(items);
-      setSelectedId((id) => (items.some((p) => p.id === id) ? id : items.length ? items[0].id : null));
+      setLocation((current) => {
+        if (current) return current;
+        return items.length ? { source: 'favorite', id: items[0].id, name: items[0].name, location: items[0].location } : null;
+      });
       setError(null);
-      loaded.current = true;
       setStatus('ready');
     } catch (e) {
+      setPlaces([]);
+      setNearby(null);
+      setLocation((current) => (current && current.source === 'favorite' ? null : current));
       setError(errorMessage(e));
-      setStatus(loaded.current ? 'ready' : 'error');
+      setStatus('error');
     }
   }, []);
 
@@ -50,34 +55,45 @@ export default function ReportScreen({ navigation }) {
     }, [load]),
   );
 
-  const selected = places.find((p) => p.id === selectedId) || null;
-
-  const loadNearby = useCallback(async (place) => {
-    if (!place) {
+  const loadNearby = useCallback(async (point) => {
+    if (!point) {
       setNearby(null);
       return;
     }
     try {
-      const items = await ApiService.getConditions(place.location[0], place.location[1]);
+      const items = await ApiService.getConditions(point[0], point[1]);
       setNearby(items);
     } catch {
       setNearby(null);
     }
   }, []);
 
-  useEffect(() => {
-    loadNearby(selected);
-  }, [selected, loadNearby]);
+  const point = location ? location.location : null;
 
-  const send = async (kind) => {
-    if (!selected) return;
+  useEffect(() => {
+    loadNearby(point);
+  }, [point && point[0], point && point[1], loadNearby]);
+
+  const changeLocation = (value) => {
+    setLocation(value);
+    setSent(null);
+    setSendError(null);
+  };
+
+  const send = (kind) => runSend(() => sendNow(kind));
+
+  const sendNow = async (kind) => {
+    if (!location) {
+      setSendError('Pilih lokasi kejadian dulu.');
+      return;
+    }
     setSending(kind);
     setSendError(null);
     setSent(null);
     try {
-      await ApiService.reportCondition(kind, selected.location);
-      setSent({ kind, place: selected.name, at: new Date() });
-      loadNearby(selected);
+      await ApiService.reportCondition(kind, location.location);
+      setSent({ kind, place: locationLabel(location), at: new Date() });
+      loadNearby(location.location);
     } catch (e) {
       setSendError(errorMessage(e));
     } finally {
@@ -88,34 +104,25 @@ export default function ReportScreen({ navigation }) {
   let body;
   if (status === 'loading') body = <LoadingState />;
   else if (status === 'error') body = <ErrorState message={error} onRetry={load} />;
-  else if (places.length === 0) {
-    body = (
-      <EmptyState
-        icon="location-outline"
-        title="Belum ada tempat favorit"
-        message="Laporan dikirim berdasarkan lokasi tempat favoritmu. Tambahkan tempat terlebih dahulu."
-        actionLabel="Tambah Tempat"
-        onAction={() => navigation.navigate('Favorites')}
-      />
-    );
-  } else {
+  else {
     body = (
       <>
-        <Text style={styles.label}>Lokasi kejadian</Text>
-        <View style={styles.chipRow}>
-          {places.map((p) => (
-            <Chip
-              key={p.id}
-              label={p.name}
-              icon="location-outline"
-              selected={p.id === selectedId}
-              onPress={() => {
-                setSelectedId(p.id);
-                setSent(null);
-              }}
-            />
-          ))}
-        </View>
+        <LocationPicker
+          id="report"
+          label="Lokasi kejadian"
+          value={location}
+          onChange={changeLocation}
+          favorites={places}
+          favoritesState={
+            places.length === 0 ? (
+              <Card style={styles.hint} onPress={() => navigation.navigate('Favorites')}>
+                <Text style={styles.hintText}>Belum ada tempat favorit. Ketuk untuk menambah, atau pilih cara lain.</Text>
+              </Card>
+            ) : null
+          }
+          navigation={navigation}
+          route={route}
+        />
         {nearby ? (
           <Text style={styles.nearby}>
             {nearby.length
@@ -170,16 +177,14 @@ export default function ReportScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  label: {
-    fontFamily: fonts.sansBold,
-    fontSize: 15,
-    color: colors.textSecondary,
-    marginBottom: spacing.sm,
+  hint: {
+    marginBottom: spacing.md,
+    padding: spacing.md,
   },
-  chipRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
+  hintText: {
+    fontFamily: fonts.sansMedium,
+    fontSize: 15,
+    color: colors.primary,
   },
   nearby: {
     marginTop: spacing.md,
