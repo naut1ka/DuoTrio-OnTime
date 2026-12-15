@@ -5,6 +5,7 @@ import Screen from '../../components/Screen';
 import Card from '../../components/Card';
 import TextField from '../../components/TextField';
 import PrimaryButton from '../../components/PrimaryButton';
+import PlaceNameSearch from '../../components/PlaceNameSearch';
 import { ErrorBanner } from '../../components/ErrorState';
 import useSingleFlight from '../../hooks/useSingleFlight';
 import { getCurrentPoint } from '../../hooks/useCurrentLocation';
@@ -79,8 +80,18 @@ export default function EditPlaceScreen({ navigation, route }) {
     navigation.setParams({ pickedLocation: undefined });
   }, [picked]);
 
-  const openMap = () => {
-    navigation.navigate('MapPicker', { initial: point, returnTo: route.name, target: PLACE_TARGET });
+  const openMap = (initial = point) => {
+    navigation.navigate('MapPicker', { initial, returnTo: route.name, target: PLACE_TARGET });
+  };
+
+  const chooseSearch = (result) => {
+    applyPoint(result.location);
+    setNotice(null);
+    if (!name.trim()) {
+      setName(result.name);
+      clear('name');
+    }
+    openMap(result.location);
   };
 
   const locate = async () => {
@@ -152,7 +163,7 @@ export default function EditPlaceScreen({ navigation, route }) {
 
       <Text style={styles.label}>Lokasi</Text>
       <View style={styles.actions}>
-        <PrimaryButton title="Pilih di peta" icon="map-outline" onPress={openMap} compact style={styles.action} />
+        <PrimaryButton title="Pilih di peta" icon="map-outline" onPress={() => openMap()} compact style={styles.action} />
         <PrimaryButton
           title="Lokasi saat ini"
           icon="locate-outline"
@@ -163,6 +174,7 @@ export default function EditPlaceScreen({ navigation, route }) {
           style={styles.action}
         />
       </View>
+      <PlaceNameSearch onPick={chooseSearch} />
       {notice ? <Text style={styles.notice}>{notice}</Text> : null}
       {errors.location ? <Text style={styles.error}>{errors.location}</Text> : null}
 

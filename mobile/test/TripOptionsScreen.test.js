@@ -140,6 +140,7 @@ describe('Simpan jadi rute rutin', () => {
         origin: { name: 'Kos', location: ORIGIN_A },
         destination: { name: 'Destinasi uji', location: destination.location },
         vehicle: 'car',
+        targetArrival: '2099-01-01T08:00:00+07:00',
       },
     });
   });
@@ -154,5 +155,6 @@ describe('Simpan jadi rute rutin', () => {
     );
     expect(await screen.findByText('Destinasi uji', { exact: false })).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Simpan jadi rute rutin' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Mulai Perjalanan' })).toBeNull();
   });
 });

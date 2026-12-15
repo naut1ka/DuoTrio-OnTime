@@ -7,8 +7,9 @@ import TextField from './TextField';
 import PrimaryButton from './PrimaryButton';
 import LoadingState from './LoadingState';
 import NoticeBanner from './NoticeBanner';
+import PlaceNameSearch from './PlaceNameSearch';
 import useCurrentLocation from '../hooks/useCurrentLocation';
-import { coordLabel, formatCoord } from '../utils/places';
+import { coordLabel, distanceMeters, formatCoord } from '../utils/places';
 import { FALLBACK_LOCATION_NAME, reverseGeocodeLabel } from '../utils/geocode';
 import { parseLatLonInput } from '../utils/validation';
 import { colors, fonts, spacing, type } from '../theme';
@@ -24,6 +25,7 @@ function isPoint(p) {
 }
 
 const MANUAL_GEOCODE_DELAY_MS = 500;
+export const SEARCH_KEEP_NAME_METERS = 30;
 
 export function locationLabel(value) {
   if (!value) return '-';
@@ -89,9 +91,15 @@ export default function LocationPicker({
     if (!picked || picked.target !== id || !isPoint(picked.location)) return;
     setMode(picked.source);
     setNotice(null);
+    const confirmsSearch = value && value.source === 'search' && picked.source === 'map'
+      && distanceMeters(value.location, picked.location) <= SEARCH_KEEP_NAME_METERS;
     if (picked.source === 'places' && picked.name) {
       geocodeId.current += 1;
       onChange({ source: 'places', name: picked.name, location: picked.location, labelStatus: 'ok' });
+    } else if (confirmsSearch) {
+      geocodeId.current += 1;
+      setMode('search');
+      onChange({ ...value, location: picked.location });
     } else {
       choosePoint(picked.source, picked.location);
     }
@@ -142,9 +150,19 @@ export default function LocationPicker({
     onChange({ ...value, name: text, labelStatus: 'edited' });
   };
 
-  const openMap = () => {
-    const initial = value && isPoint(value.location) ? value.location : mapCenter;
+  const openMap = (point) => {
+    const initial = isPoint(point) ? point : value && isPoint(value.location) ? value.location : mapCenter;
     navigation.navigate('MapPicker', { initial, returnTo: route.name, target: id });
+  };
+
+  const chooseSearch = (result) => {
+    geocodeId.current += 1;
+    clearTimeout(manualTimer.current);
+    setMode('search');
+    setNotice(null);
+    gps.reset();
+    onChange({ source: 'search', name: result.name, location: result.location, labelStatus: 'ok' });
+    openMap(result.location);
   };
 
   const manualError = manualText.trim() && (manualTouched || error) ? parseLatLonInput(manualText).error : null;
@@ -205,6 +223,8 @@ export default function LocationPicker({
         favoritesState
       )}
 
+      <PlaceNameSearch onPick={chooseSearch} testID={`place-name-search-${id}`} />
+
       <Text style={styles.switchLabel}>{value ? 'Ganti dengan:' : 'Pilih dengan:'}</Text>
       <View style={[styles.chipRow, styles.modeRow]}>
         {modes.map((m) => (
@@ -231,7 +251,7 @@ export default function LocationPicker({
           icon="map-outline"
           variant="secondary"
           compact
-          onPress={openMap}
+          onPress={() => openMap()}
         />
       ) : null}
 

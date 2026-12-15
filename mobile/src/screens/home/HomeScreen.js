@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { Alert, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import Screen from '../../components/Screen';
@@ -10,13 +10,15 @@ import EmptyState from '../../components/EmptyState';
 import ErrorState from '../../components/ErrorState';
 import LoadingState from '../../components/LoadingState';
 import OverdueTripBanner from '../../components/OverdueTripBanner';
-import useSingleFlight from '../../hooks/useSingleFlight';
-import ApiService, { ApiError, errorMessage } from '../../services/ApiService';
+import useStartTrip from '../../hooks/useStartTrip';
+import useNearbyReports from '../../hooks/useNearbyReports';
+import ReportWarning, { reportWarningText } from '../../components/ReportWarning';
+import ApiService, { errorMessage } from '../../services/ApiService';
 import { expectedMinutesFrom } from '../../utils/tripLimit';
 import { formatClock, formatDate } from '../../utils/time';
 import { chooseHomePlan } from '../../utils/plans';
 import PlanSwitcher from '../../components/PlanSwitcher';
-import { needsPlaceName, openMaps, placeName, vehicleIcon, vehicleLabel } from '../../utils/places';
+import { needsPlaceName, placeName, vehicleIcon, vehicleLabel } from '../../utils/places';
 import usePlaceNames from '../../hooks/usePlaceNames';
 import { colors, fonts, radius, spacing, type } from '../../theme';
 
@@ -33,12 +35,16 @@ export default function HomeScreen({ navigation }) {
   const [predictionError, setPredictionError] = useState(null);
   const [activeTrip, setActiveTrip] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [starting, setStarting] = useState(false);
   const [homePlanId, setHomePlanId] = useState(null);
   const [homeMode, setHomeMode] = useState('auto');
   const [switcherOpen, setSwitcherOpen] = useState(false);
-  const [runStart] = useSingleFlight();
+  const startFlow = useStartTrip(navigation, { onStarted: setActiveTrip });
+  const starting = startFlow.starting;
   const requestId = useRef(0);
+  const focused = useRef(false);
+  const nearby = useNearbyReports(next ? next.plan.origin : null, next ? next.plan.destination : null);
+  const reloadReports = useRef(nearby.reload);
+  reloadReports.current = nearby.reload;
 
   const runPrediction = useCallback(async (target, id) => {
     setPredictionStatus('loading');
@@ -112,12 +118,14 @@ export default function HomeScreen({ navigation }) {
   useFocusEffect(
     useCallback(() => {
       load();
+      if (focused.current) reloadReports.current();
+      focused.current = true;
     }, [load]),
   );
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await load({ quiet: true });
+    await Promise.all([load({ quiet: true }), reloadReports.current()]);
     setRefreshing(false);
   };
 
@@ -142,51 +150,15 @@ export default function HomeScreen({ navigation }) {
     else setPredictionStatus('idle');
   };
 
-  const startTrip = () => runStart(startTripNow);
-
-  const startTripNow = async () => {
+  const startTrip = () => {
     if (!next) return;
-    setStarting(true);
     const { origin, destination, vehicle } = next.plan;
-    try {
-      const trip = await ApiService.startTrip({
-        origin,
-        destination,
-        vehicle,
-        expectedMinutes: expectedMinutesFrom(prediction),
-        originName: nameOf(origin, next.plan.originName),
-        destinationName: nameOf(destination, next.plan.destinationName),
-      });
-      setActiveTrip(trip);
-      const opened = await openMaps(origin, destination, vehicle);
-      if (!opened) Alert.alert('Google Maps', 'Tidak dapat membuka Google Maps di perangkat ini.');
-      navigation.navigate('ActiveTrip');
-    } catch (e) {
-      if (e instanceof ApiError && e.kind === 'stale_trip') {
-        Alert.alert(
-          'Perjalanan lama masih aktif di server',
-          'Server hanya bisa menutup perjalanan lama dengan mencatat durasinya sampai sekarang, dan durasi itu akan masuk riwayat prediksi. Tutup perjalanan lama lalu mulai yang baru?',
-          [
-            { text: 'Batal', style: 'cancel' },
-            {
-              text: 'Tutup dan mulai',
-              onPress: async () => {
-                try {
-                  await ApiService.closeStaleTrip(e.data.id);
-                  await startTrip();
-                } catch (err) {
-                  Alert.alert('Gagal memulai perjalanan', errorMessage(err));
-                }
-              },
-            },
-          ],
-        );
-      } else {
-        Alert.alert('Gagal memulai perjalanan', errorMessage(e));
-      }
-    } finally {
-      setStarting(false);
-    }
+    const originName = nameOf(origin, next.plan.originName);
+    const destinationName = nameOf(destination, next.plan.destinationName);
+    startFlow.start(
+      { origin, destination, vehicle, expectedMinutes: expectedMinutesFrom(prediction), originName, destinationName },
+      { warning: reportWarningText(nearby, { originName, destinationName }) },
+    );
   };
 
   const goToTripForm = () => navigation.navigate('TripForm');
@@ -237,6 +209,13 @@ export default function HomeScreen({ navigation }) {
         onSwitch={() => setSwitcherOpen(true)}
         starting={starting}
         disableStart={Boolean(activeTrip)}
+        reportWarning={
+          <ReportWarning
+            nearby={nearby}
+            originName={nameOf(next.plan.origin, next.plan.originName)}
+            destinationName={nameOf(next.plan.destination, next.plan.destinationName)}
+          />
+        }
       />
     );
   }
@@ -295,10 +274,12 @@ function PredictionCard({
   onSwitch,
   starting,
   disableStart,
+  reportWarning,
 }) {
   const { plan, occurrence } = next;
   const latest = prediction ? prediction.latestSafe : null;
   const fastest = prediction ? prediction.fastest : null;
+  const predictionShown = predictionStatus !== 'loading' && predictionStatus !== 'error' && Boolean(prediction);
 
   return (
     <Card style={styles.card}>
@@ -357,6 +338,7 @@ function PredictionCard({
               <Text style={styles.tooLateText}>Target terlalu dekat, tidak ada jam berangkat yang memenuhi</Text>
             </View>
           )}
+          {reportWarning}
 
           {fastest ? (
             <Pressable onPress={onDetail} style={({ pressed }) => [styles.fastest, pressed && { opacity: 0.8 }]} accessibilityRole="button">
@@ -374,6 +356,7 @@ function PredictionCard({
           ) : null}
         </>
       ) : null}
+      {predictionShown ? null : reportWarning}
 
       <PrimaryButton
         title={disableStart ? 'Perjalanan sedang berlangsung' : 'Mulai Perjalanan'}

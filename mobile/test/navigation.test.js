@@ -102,7 +102,7 @@ it('Jelajah Tempat: Hasil → Simpan jadi rute rutin → form Tambah Rute Rutin 
   await tap('Pilih destinasi');
   await fireEvent.press(await screen.findByLabelText('Pilih Destinasi uji'));
   await tap('Simpan jadi rute rutin');
-  expect(await screen.findByText('Asal, tujuan, dan kendaraan sudah terisi. Tinggal pilih hari dan jam tiba.')).toBeOnTheScreen();
+  expect(await screen.findByText('Asal, tujuan, mode perjalanan, dan jam tiba sudah terisi. Tinggal pilih hari.')).toBeOnTheScreen();
   expect(screen.getByDisplayValue('Destinasi uji')).toBeOnTheScreen();
 });
 

@@ -109,7 +109,7 @@ export function validateTrip(form) {
   if (form.originId != null && form.originId === form.destinationId) {
     errors.destination = 'Tujuan harus berbeda dari asal.';
   }
-  if (!['motorcycle', 'car'].includes(form.vehicle)) errors.vehicle = 'Pilih kendaraan.';
+  if (!['motorcycle', 'car', 'walk'].includes(form.vehicle)) errors.vehicle = 'Pilih mode perjalanan.';
 
   if (form.kind === 'routine') {
     if (!Array.isArray(form.weekdays) || form.weekdays.length === 0) errors.weekdays = 'Pilih minimal satu hari.';

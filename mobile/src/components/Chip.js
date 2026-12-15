@@ -2,7 +2,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, fonts, radius, spacing } from '../theme';
 
-export default function Chip({ label, selected = false, onPress, icon, tone = 'primary', style, disabled }) {
+export default function Chip({ label, selected = false, onPress, icon, tone = 'primary', style, disabled, accessibilityLabel }) {
   const info = tone === 'info';
   const content = (
     <View style={styles.row}>
@@ -36,6 +36,7 @@ export default function Chip({ label, selected = false, onPress, icon, tone = 'p
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ selected, disabled }}
       style={({ pressed }) => [...base, pressed && styles.pressed, disabled && styles.disabled]}
     >

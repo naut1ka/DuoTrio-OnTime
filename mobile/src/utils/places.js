@@ -16,6 +16,24 @@ export function vehicleIcon(value) {
   return TRAVEL_MODES.find((v) => v.value === value)?.icon || 'navigate';
 }
 
+export const WALK_SPEED_KMH = 5;
+const EARTH_RADIUS_M = 6371000;
+
+export function distanceMeters(a, b) {
+  if (!isPoint(a) || !isPoint(b)) return null;
+  const rad = (deg) => (deg * Math.PI) / 180;
+  const dLat = rad(b[0] - a[0]);
+  const dLon = rad(b[1] - a[1]);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(dLon / 2) ** 2;
+  return 2 * EARTH_RADIUS_M * Math.asin(Math.sqrt(Math.min(1, h)));
+}
+
+export function walkingMinutes(meters, speedKmh = WALK_SPEED_KMH) {
+  if (typeof meters !== 'number' || !Number.isFinite(meters) || meters < 0 || !(speedKmh > 0)) return null;
+  const metersPerMinute = (speedKmh * 1000) / 60;
+  return Math.max(1, Math.ceil(meters / metersPerMinute));
+}
+
 export function formatDistance(meters) {
   if (typeof meters !== 'number' || !Number.isFinite(meters)) return '-';
   if (meters < 1000) return `${Math.round(meters)} m`;
@@ -58,7 +76,7 @@ export function needsPlaceName(favorites, point, label) {
 }
 
 export function mapsUrl(origin, destination, vehicle) {
-  const mode = vehicle === 'motorcycle' ? 'two-wheeler' : 'driving';
+  const mode = vehicle === 'walk' ? 'walking' : vehicle === 'motorcycle' ? 'two-wheeler' : 'driving';
   return `https://www.google.com/maps/dir/?api=1&origin=${origin[0]},${origin[1]}&destination=${destination[0]},${destination[1]}&travelmode=${mode}`;
 }
 

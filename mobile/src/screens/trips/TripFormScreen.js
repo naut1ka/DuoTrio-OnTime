@@ -4,6 +4,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import Screen from '../../components/Screen';
 import Card from '../../components/Card';
 import Chip from '../../components/Chip';
+import { SectionTitle } from '../../components/Screen';
 import TextField from '../../components/TextField';
 import PrimaryButton from '../../components/PrimaryButton';
 import SegmentedControl from '../../components/SegmentedControl';
@@ -11,9 +12,11 @@ import ErrorState, { ErrorBanner } from '../../components/ErrorState';
 import LoadingState from '../../components/LoadingState';
 import LocationPicker, { locationLabel } from '../../components/LocationPicker';
 import useSingleFlight from '../../hooks/useSingleFlight';
+import useNearbyReports from '../../hooks/useNearbyReports';
+import ReportWarning from '../../components/ReportWarning';
 import ApiService, { errorMessage } from '../../services/ApiService';
 import { WEEKDAYS, combineWib, nextOccurrence, splitIsoToInputs, todayInput } from '../../utils/time';
-import { VEHICLES, findFavorite, formatCoord, samePoint } from '../../utils/places';
+import { TRAVEL_MODES, findFavorite, formatCoord, samePoint } from '../../utils/places';
 import { hasErrors, validateTrip } from '../../utils/validation';
 import { findDuplicatePlan } from '../../utils/plans';
 import { meaningfulName } from '../../utils/geocode';
@@ -22,7 +25,7 @@ import { colors, fonts, spacing } from '../../theme';
 const FIELD_LABELS = {
   origin: 'Asal',
   destination: 'Tujuan',
-  vehicle: 'Kendaraan',
+  vehicle: 'Mode perjalanan',
   weekdays: 'Hari',
   date: 'Tanggal',
   time: 'Jam tiba',
@@ -30,8 +33,9 @@ const FIELD_LABELS = {
 
 function initialForm(plan, prefill) {
   if (!plan && prefill) {
-    const vehicle = VEHICLES.some((v) => v.value === prefill.vehicle) ? prefill.vehicle : null;
-    return { kind: 'routine', vehicle, weekdays: [], date: todayInput(1), time: '' };
+    const vehicle = TRAVEL_MODES.some((v) => v.value === prefill.vehicle) ? prefill.vehicle : 'motorcycle';
+    const arrival = splitIsoToInputs(prefill.targetArrival);
+    return { kind: 'routine', vehicle, weekdays: [], date: arrival.date || todayInput(1), time: arrival.time };
   }
   if (!plan) {
     return { kind: 'routine', vehicle: 'motorcycle', weekdays: [1, 2, 3, 4, 5], date: todayInput(1), time: '07:00' };
@@ -78,6 +82,8 @@ export default function TripFormScreen({ navigation, route }) {
   const [form, setForm] = useState(() => initialForm(plan, prefill));
   const [origin, setOrigin] = useState(null);
   const [destination, setDestination] = useState(null);
+  const bothChosen = Boolean(origin && destination);
+  const nearby = useNearbyReports(bothChosen ? origin.location : null, bothChosen ? destination.location : null);
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState(null);
   const [initialized, setInitialized] = useState(false);
@@ -289,9 +295,9 @@ export default function TripFormScreen({ navigation, route }) {
       <ErrorBanner message={submitError} />
       {prefill ? (
         <Text style={styles.prefillNote}>
-          {prefill.vehicle && !VEHICLES.some((v) => v.value === prefill.vehicle)
-            ? 'Asal dan tujuan sudah terisi. Rute rutin hanya untuk motor atau mobil, jadi pilih kendaraan, hari, dan jam tiba.'
-            : 'Asal, tujuan, dan kendaraan sudah terisi. Tinggal pilih hari dan jam tiba.'}
+          {form.time
+            ? 'Asal, tujuan, mode perjalanan, dan jam tiba sudah terisi. Tinggal pilih hari.'
+            : 'Asal, tujuan, dan mode perjalanan sudah terisi. Tinggal pilih hari dan jam tiba.'}
         </Text>
       ) : null}
 
@@ -333,24 +339,22 @@ export default function TripFormScreen({ navigation, route }) {
         error={errors.destination}
         footer={saveFavoriteFooter}
       />
+      {bothChosen ? (
+        <ReportWarning
+          nearby={nearby}
+          originName={locationLabel(origin)}
+          destinationName={locationLabel(destination)}
+          style={styles.reportWarning}
+        />
+      ) : null}
 
-      <Text style={styles.label}>Kendaraan</Text>
-      <View style={styles.chipRow}>
-        {VEHICLES.map((v) => (
-          <Chip
-            key={v.value}
-            label={v.label}
-            icon={v.icon}
-            selected={form.vehicle === v.value}
-            onPress={() => update({ vehicle: v.value }, 'vehicle')}
-          />
-        ))}
-      </View>
+      <SectionTitle style={styles.modeTitle}>Mode perjalanan</SectionTitle>
+      <SegmentedControl options={TRAVEL_MODES} value={form.vehicle} onChange={(vehicle) => update({ vehicle }, 'vehicle')} />
       {errors.vehicle ? <Text style={styles.error}>{errors.vehicle}</Text> : null}
 
       {form.kind === 'routine' ? (
         <>
-          <Text style={styles.label}>Hari</Text>
+          <Text style={[styles.label, styles.fieldTop]}>Hari</Text>
           <View style={styles.chipRow}>
             {WEEKDAYS.map((d) => (
               <Chip key={d.value} label={d.short} selected={form.weekdays.includes(d.value)} onPress={() => toggleDay(d.value)} />
@@ -416,6 +420,13 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   block: {
+    marginBottom: spacing.lg,
+  },
+  modeTitle: {
+    marginTop: 0,
+  },
+  reportWarning: {
+    marginTop: 0,
     marginBottom: spacing.lg,
   },
   label: {

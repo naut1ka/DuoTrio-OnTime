@@ -9,9 +9,14 @@ import NoticeBanner from '../../components/NoticeBanner';
 import RequestError from '../../components/RequestError';
 import PrimaryButton from '../../components/PrimaryButton';
 import useRequest from '../../hooks/useRequest';
+import useStartTrip from '../../hooks/useStartTrip';
+import useActiveTrip from '../../hooks/useActiveTrip';
+import useNearbyReports from '../../hooks/useNearbyReports';
+import ReportWarning, { reportWarningText } from '../../components/ReportWarning';
 import ApiService from '../../services/ApiService';
 import { etaLabel } from '../../services/mappers';
-import { formatDistance, vehicleIcon, vehicleLabel } from '../../utils/places';
+import { distanceMeters, formatDistance, vehicleIcon, vehicleLabel } from '../../utils/places';
+import { expectedMinutesFrom } from '../../utils/tripLimit';
 import { formatClock, formatDate } from '../../utils/time';
 import { estimateNote, sourceChipLabel } from '../../utils/departures';
 import { colors, fonts, spacing, type } from '../../theme';
@@ -25,10 +30,15 @@ export default function TripOptionsScreen({ navigation, route }) {
         origin: { name: originLabel, location: origin },
         destination: { name: destination.name, location: destination.location },
         vehicle,
+        targetArrival,
       },
     });
   const trip = useRequest();
+  const startFlow = useStartTrip(navigation);
+  const active = useActiveTrip();
   const direct = useRequest();
+  const nearby = useNearbyReports(origin, destination.location);
+  const names = { originName: originLabel, destinationName: destination.name };
 
   const load = useCallback(() => {
     const body = { origin, destination: destination.location, vehicle, targetArrival, stopRadiusM: 800 };
@@ -53,9 +63,45 @@ export default function TripOptionsScreen({ navigation, route }) {
 
   const data = trip.data;
   const partial = unavailable ? direct.data : null;
+  const prediction = data ? data.prediction : partial;
+
+  const startTrip = () =>
+    startFlow.start(
+      {
+        origin,
+        destination: destination.location,
+        vehicle,
+        expectedMinutes: expectedMinutesFrom(prediction),
+        originName: originLabel,
+        destinationName: destination.name,
+      },
+      { warning: reportWarningText(nearby, names) },
+    );
+
+  const warning = <ReportWarning nearby={nearby} {...names} style={styles.warning} />;
+
+  const footer = fromTripForm ? null : (
+    <View style={styles.actions}>
+      {warning}
+      <PrimaryButton
+        title={active.trip ? 'Perjalanan sedang berlangsung' : 'Mulai Perjalanan'}
+        icon="navigate-outline"
+        onPress={startTrip}
+        loading={startFlow.starting}
+        disabled={Boolean(active.trip)}
+      />
+      <PrimaryButton
+        title="Simpan jadi rute rutin"
+        icon="repeat-outline"
+        variant="secondary"
+        compact
+        onPress={saveAsRoutine}
+      />
+    </View>
+  );
 
   return (
-    <Screen>
+    <Screen footer={footer}>
       <View style={styles.summary}>
         <Text style={styles.route}>
           {originLabel} <Text style={styles.arrow}>→</Text> {destination.name}
@@ -63,16 +109,10 @@ export default function TripOptionsScreen({ navigation, route }) {
         <Text style={styles.target}>
           Target tiba {formatClock(targetArrival)} WIB · {formatDate(targetArrival)}
         </Text>
-        {fromTripForm ? null : (
-          <PrimaryButton
-            title="Simpan jadi rute rutin"
-            icon="repeat-outline"
-            variant="secondary"
-            compact
-            onPress={saveAsRoutine}
-            style={styles.saveRoutine}
-          />
-        )}
+        {vehicle === 'walk' ? (
+          <Text style={styles.meta}>Jarak garis lurus ±{formatDistance(distanceMeters(origin, destination.location))}</Text>
+        ) : null}
+        {fromTripForm ? <ReportWarning nearby={nearby} {...names} /> : null}
       </View>
 
       {trip.loading ? <LoadingState skeleton rows={2} /> : null}
@@ -161,7 +201,7 @@ function BusSourceNotice({ data }) {
   return (
     <>
       {bisin === 'cached' ? (
-        <NoticeBanner icon="archive-outline" message="Data halte dan rute berasal dari cache layanan integrasi." />
+        <NoticeBanner icon="bus-outline" message="Data halte dan rute dari layanan integrasi (Bis.In)." />
       ) : null}
       {!data.hasBusOptions ? (
         <NoticeBanner icon="bus-outline" message="Belum ditemukan opsi bus yang cocok untuk rute ini." />
@@ -205,8 +245,11 @@ const styles = StyleSheet.create({
   arrow: {
     color: colors.primary,
   },
-  saveRoutine: {
-    marginTop: spacing.md,
+  warning: {
+    marginTop: 0,
+  },
+  actions: {
+    gap: spacing.sm,
   },
   target: {
     marginTop: spacing.xs,

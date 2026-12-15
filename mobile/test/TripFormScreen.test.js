@@ -173,7 +173,7 @@ describe('TripFormScreen: tombol Lihat opsi bus', () => {
     await fireEvent.press(screen.getByRole('tab', { name: 'Sekali jalan' }));
     await chooseFavorite('origin', 'Kos');
     await chooseFavorite('destination', 'Kampus ITB');
-    await press('Mobil');
+    await fireEvent.press(screen.getByRole('tab', { name: 'Mobil' }));
     const date = todayInput(1);
     await fireEvent.changeText(screen.getByPlaceholderText('2026-11-24'), date);
     await fireEvent.changeText(screen.getByPlaceholderText('07:00'), '08:30');
@@ -257,7 +257,7 @@ describe('TripFormScreen: label lokasi, kirim dobel, dan perjalanan identik', ()
     expect(requestBody(fetchFn, '/plans')).toBeNull();
     expect(navigation.goBack).not.toHaveBeenCalled();
 
-    await press('Mobil');
+    await fireEvent.press(screen.getByRole('tab', { name: 'Mobil' }));
     await press('Simpan Rute Rutin');
     expect(requestBody(fetchFn, '/plans')).toMatchObject({ vehicle: 'car' });
   });
@@ -285,10 +285,10 @@ describe('TripFormScreen: diisi dari Jelajah Tempat', () => {
 
   it('asal, tujuan, nama, dan kendaraan terisi; hari dan jam tiba dipilih pengguna', async () => {
     await renderForm({ prefill: PREFILL });
-    expect(screen.getByText('Asal, tujuan, dan kendaraan sudah terisi. Tinggal pilih hari dan jam tiba.')).toBeOnTheScreen();
+    expect(screen.getByText('Asal, tujuan, dan mode perjalanan sudah terisi. Tinggal pilih hari dan jam tiba.')).toBeOnTheScreen();
     expect(await picker('origin').findByDisplayValue('Jl. Ganesha, Coblong')).toBeOnTheScreen();
     expect(picker('destination').getByDisplayValue('Destinasi uji')).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Mobil' })).toBeSelected();
+    expect(screen.getByRole('tab', { name: 'Mobil' })).toBeSelected();
     expect(screen.getByPlaceholderText('07:00').props.value).toBe('');
 
     await press('Simpan Rute Rutin');
@@ -316,10 +316,37 @@ describe('TripFormScreen: diisi dari Jelajah Tempat', () => {
     expect(picker('origin').getByRole('button', { name: 'Kos' })).toBeSelected();
   });
 
-  it('dari mode jalan kaki: kendaraan belum dipilih dan diberi tahu', async () => {
-    await renderForm({ prefill: { ...PREFILL, vehicle: 'walk' } });
-    expect(screen.getByText(/Rute rutin hanya untuk motor atau mobil/)).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Motor' })).not.toBeSelected();
-    expect(screen.getByRole('button', { name: 'Mobil' })).not.toBeSelected();
+  it('dari mode jalan kaki: mode, asal, tujuan, dan jam tiba terbawa lalu tersimpan sebagai walk', async () => {
+    await renderForm({ prefill: { ...PREFILL, vehicle: 'walk', targetArrival: '2099-01-01T08:15:00+07:00' } });
+    expect(screen.getByText('Asal, tujuan, mode perjalanan, dan jam tiba sudah terisi. Tinggal pilih hari.')).toBeOnTheScreen();
+    expect(screen.queryByText(/hanya untuk motor atau mobil/)).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Jalan kaki' })).toBeSelected();
+    expect(screen.getByRole('tab', { name: 'Motor' })).not.toBeSelected();
+    expect(screen.getByPlaceholderText('07:00').props.value).toBe('08:15');
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Sen' }));
+    await press('Simpan Rute Rutin');
+    await waitFor(() => expect(navigation.goBack).toHaveBeenCalled());
+    expect(requestBody(fetchFn, '/plans')).toMatchObject({
+      kind: 'routine',
+      origin: PREFILL.origin.location,
+      destination: PREFILL.destination.location,
+      vehicle: 'walk',
+      weekdays: [1],
+      arrivalTime: '08:15',
+    });
+  });
+
+  it('Rutin dan Sekali jalan sama-sama punya Motor / Mobil / Jalan kaki; sekali jalan bisa disimpan sebagai walk', async () => {
+    fetchFn = mockFetch([
+      ['/favorites', { status: 200, body: { items: [KOS, KAMPUS] } }],
+      ['/plans', (url, init) => (init.method === 'POST' ? { status: 201, body: { id: 9 } } : { status: 200, body: { items: [] } })],
+    ]);
+    await renderForm({ prefill: { ...PREFILL, targetArrival: '2099-01-01T08:15:00+07:00' } });
+    expect(screen.getAllByRole('tab', { name: /^(Motor|Mobil|Jalan kaki)$/ })).toHaveLength(3);
+    await fireEvent.press(screen.getByRole('tab', { name: 'Sekali jalan' }));
+    expect(screen.getAllByRole('tab', { name: /^(Motor|Mobil|Jalan kaki)$/ })).toHaveLength(3);
+    await fireEvent.press(screen.getByRole('tab', { name: 'Jalan kaki' }));
+    expect(screen.getByRole('tab', { name: 'Jalan kaki' })).toBeSelected();
   });
 });
