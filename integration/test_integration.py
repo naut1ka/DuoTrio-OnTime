@@ -36,6 +36,8 @@ class Integration(unittest.TestCase):
                 data = {'latestSafe': {'departure': 'bad-date', 'durationMinutes': '24'}}
         elif url.endswith('/places/nearby'):
             self.assertIn('lng', kw['params'])
+            self.assertEqual(kw['headers'], {'X-Client-Id': 'DuoTrio'})
+            self.assertEqual(kw['timeout'], (3, 45))
             if self.mode == 'quota':
                 status = 429
             elif self.mode == 'sabeb-down':
@@ -92,6 +94,23 @@ class Integration(unittest.TestCase):
         self.assertEqual((r.status_code,r.headers['Retry-After']),(429,'15'))
         self.mode = 'empty'
         self.assertEqual(self.client.get('/api/places?lat=0&lon=1').json['items'],[])
+
+    def test_sabeb_busy_no_retry(self):
+        for body, headers, wait in [
+            ({'error': 'upstream_unavailable', 'retry_after_seconds': 37}, {}, 37),
+            ({}, {'Retry-After': '42'}, 42),
+            ({'retry_after_seconds': -1}, {}, 30),
+            (None, {}, 30),
+        ]:
+            upstream = Mock(status_code=503, headers=headers)
+            upstream.json.return_value = body
+            with patch.object(app.requests, 'request', return_value=upstream) as send:
+                response = self.client.get('/api/places?lat=0&lon=1&radius=1500')
+                send.assert_called_once()
+                self.assertEqual(send.call_args.kwargs['params']['radius'], 1500)
+                self.assertEqual(response.status_code, 503)
+                self.assertEqual(response.headers['Retry-After'], str(wait))
+                self.assertEqual(response.json['retry_after_seconds'], wait)
 
     def test_partial_results(self):
         self.mode = 'timeout'

@@ -19,7 +19,7 @@ def upstream(scenario):
         if scenario == 'quota':
             return {'message': 'quota'}, 429, {'Retry-After': '15'}
         if scenario == 'sabeb-down':
-            return {'message': 'offline'}, 503
+            return {'error': 'upstream_unavailable', 'retry_after_seconds': 30}, 503
         items = [] if scenario == 'empty' else [
             {'id': 'demo', 'name': 'Destinasi uji', 'lat': -6.9219415, 'lng': 107.6074435}]
         return {'places': items}

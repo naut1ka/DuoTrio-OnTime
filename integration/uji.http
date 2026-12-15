@@ -19,6 +19,9 @@
 GET {{integration}}/health
 
 ### 2. Cari destinasi dan salin location pilihan ke @destination
+# Atur timeout klien minimal 55 detik. Jika 503, tunggu retry_after_seconds
+# (default 30 detik) lalu ulangi manual dengan parameter yang sama.
+# Sabeb menyimpan hasil sukses selama 6 jam.
 GET {{integration}}/places?lat={{lat}}&lon={{lon}}&radius={{radius}}&category={{category}}&limit=5
 
 ### 3a. Daftarkan akun uji satu kali. 201 dibuat, 409 sudah pernah didaftarkan
@@ -193,7 +196,9 @@ Content-Type: application/json
 
 {"origin":{{origin}},"destination":[{{options.response.body.$.busOptions[0].boardingStopLocation[0]}},{{options.response.body.$.busOptions[0].boardingStopLocation[1]}}],"vehicle":"walk","targetArrival":"{{$datetime iso8601 30 m}}"}
 
-### 31. Simulasi lokal saja. Jalankan manual_scenarios.py dengan normal, empty, quota, atau sabeb-down. Harapan: 200 satu item, 200 [], 429 + Retry-After 15, atau 503.
+### 31. Simulasi lokal saja. Jalankan manual_scenarios.py dengan normal, empty, quota, atau sabeb-down.
+# normal 200 satu item, empty 200 [], quota 429 + Retry-After 15.
+# sabeb-down 503 dengan header Retry-After 30 dan JSON retry_after_seconds 30.
 GET {{lab}}/places?lat=0&lon=1
 
 ### 32. Simulasi lokal saja. Restart dengan normal, routes-down, eta-denied, no-key, atau core-down. Harapan dan field ada di README.txt.

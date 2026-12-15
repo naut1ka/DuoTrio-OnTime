@@ -28,7 +28,10 @@ class Failure(Exception):
 
 @app.errorhandler(Failure)
 def failure(err):
-    response = jsonify(message=err.message)
+    payload = {'message': err.message}
+    if err.status == 503 and isinstance(err.retry, int):
+        payload['retry_after_seconds'] = err.retry
+    response = jsonify(payload)
     response.status_code = err.status
     if err.retry:
         response.headers['Retry-After'] = err.retry
@@ -40,13 +43,31 @@ def http_failure(err):
     return jsonify(message=err.description), err.code
 
 
-def call(service, path, method='GET', **kwargs):
+def sabeb_wait(response):
     try:
-        response = requests.request(method, BASE[service] + path, timeout=(3, 10),
+        body = response.json()
+    except ValueError:
+        body = {}
+    seconds = body.get('retry_after_seconds') if isinstance(body, dict) else None
+    header = response.headers.get('Retry-After')
+    def positive(value):
+        text = str(value).strip()
+        return int(text) if len(text) <= 9 and text.isdecimal() else 0
+    return max(positive(seconds), positive(header)) or 30
+
+
+def call(service, path, method='GET', **kwargs):
+    nearby = service == 'SABEB' and path == '/places/nearby'
+    if nearby:
+        kwargs['headers'] = {'X-Client-Id': 'DuoTrio'}
+    try:
+        response = requests.request(method, BASE[service] + path, timeout=(3, 45 if nearby else 10),
                                     allow_redirects=False, **kwargs)
         app.logger.info('%s %s %s', service, path, response.status_code)
         if response.status_code != 200:
             status = response.status_code
+            if nearby and status == 503:
+                raise Failure(503, 'Pencarian destinasi Sabeb sedang sibuk', sabeb_wait(response))
             if status not in (400, 401, 403, 404, 429):
                 status = 503
             raise Failure(status, f'{service} membalas HTTP {response.status_code}',
@@ -56,7 +77,7 @@ def call(service, path, method='GET', **kwargs):
             raise ValueError()
         return result
     except (requests.RequestException, ValueError) as err:
-        raise Failure(503, f'Respons {service} tidak tersedia') from err
+        raise Failure(503, f'Respons {service} tidak tersedia', 30 if nearby else None) from err
 
 
 def point(lat, lon):
