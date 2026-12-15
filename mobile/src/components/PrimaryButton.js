@@ -5,8 +5,8 @@ import { colors, fonts, radius, spacing } from '../theme';
 const VARIANTS = {
   primary: { bg: colors.primary, pressed: colors.primaryPressed, fg: colors.onPrimary, border: colors.primary },
   secondary: { bg: colors.surface, pressed: colors.border, fg: colors.primary, border: colors.border },
-  danger: { bg: colors.dangerBg, pressed: '#EFCBB6', fg: colors.danger, border: colors.dangerBg },
-  info: { bg: colors.infoBg, pressed: '#C9D5D2', fg: colors.info, border: colors.infoBg },
+  danger: { bg: colors.dangerBg, pressed: colors.dangerPressed, fg: colors.danger, border: colors.dangerBg },
+  info: { bg: colors.infoBg, pressed: colors.infoPressed, fg: colors.info, border: colors.infoBg },
 };
 
 export default function PrimaryButton({

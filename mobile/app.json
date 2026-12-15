@@ -28,6 +28,15 @@
         {
           "locationWhenInUsePermission": "OnTime memakai lokasimu sebagai titik awal perjalanan."
         }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#F3E9D6"
+        }
       ]
     ]
   }

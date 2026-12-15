@@ -5,6 +5,7 @@ import { colors, fonts, spacing } from '../theme';
 export default function Screen({
   title,
   subtitle,
+  action,
   children,
   refreshControl,
   topInset = false,
@@ -14,7 +15,10 @@ export default function Screen({
 }) {
   const header = title ? (
     <View style={styles.header}>
-      <Text style={styles.title} accessibilityRole="header">{title}</Text>
+      <View style={styles.titleRow}>
+        <Text style={[styles.title, styles.titleText]} accessibilityRole="header">{title}</Text>
+        {action || null}
+      </View>
       {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
     </View>
   ) : null;
@@ -50,6 +54,13 @@ export function SectionTitle({ children, style }) {
 }
 
 const styles = StyleSheet.create({
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  titleText: {
+    flex: 1,
+  },
   safe: {
     flex: 1,
     backgroundColor: colors.background,

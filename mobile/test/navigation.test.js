@@ -86,7 +86,7 @@ it('Rute Rutin: Tambah Rute Rutin → Lihat opsi bus → opsi bus Bis.In (POST /
   await tap('Tambah Rute Rutin');
   await fireEvent.press((await screen.findAllByRole('button', { name: 'Kos' }))[0]);
   await tap('Koordinat manual');
-  const inputs = screen.getAllByPlaceholderText('-6.8915,107.6107');
+  const inputs = screen.getAllByPlaceholderText('Latitude,longitude');
   await fireEvent.changeText(inputs[inputs.length - 1], '-6.9219,107.6072');
   await tap('Lihat opsi bus');
   expect(await screen.findByLabelText('Pilih bus Rute uji')).toBeOnTheScreen();

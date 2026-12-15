@@ -254,12 +254,12 @@ export default function HomeScreen({ navigation }) {
           style={({ pressed }) => [styles.banner, pressed && { opacity: 0.85 }]}
           accessibilityRole="button"
         >
-          <Ionicons name="navigate" size={22} color={colors.onPrimary} />
+          <Ionicons name="navigate-outline" size={22} color={colors.onPrimary} />
           <View style={styles.bannerTextWrap}>
             <Text style={styles.bannerTitle}>Perjalanan sedang berlangsung</Text>
             <Text style={styles.bannerSub}>Ketuk untuk melihat atau menandai sampai</Text>
           </View>
-          <Ionicons name="chevron-forward" size={22} color={colors.onPrimary} />
+          <Ionicons name="chevron-forward-outline" size={22} color={colors.onPrimary} />
         </Pressable>
       ) : null}
       <OverdueTripBanner onResolved={load} />
@@ -304,7 +304,7 @@ function PredictionCard({
     <Card style={styles.card}>
       <View style={styles.pickRow}>
         <Text style={styles.pickLabel}>{homeMode === 'manual' ? 'Pilihanmu' : 'Terdekat'}</Text>
-        <PrimaryButton title="Ganti" icon="swap-horizontal" variant="secondary" compact onPress={onSwitch} />
+        <PrimaryButton title="Ganti" icon="swap-horizontal-outline" variant="secondary" compact onPress={onSwitch} />
       </View>
       {homeMode === 'unavailable' ? (
         <Text style={styles.pickNote}>Rute pilihanmu tidak punya jadwal dalam 7 hari ke depan, jadi yang terdekat ditampilkan.</Text>
@@ -364,12 +364,12 @@ function PredictionCard({
               <Text style={styles.fastestText}>
                 Tercepat di jalan: {formatClock(fastest.departure)} · {fastest.durationMinutes} mnt
               </Text>
-              <Ionicons name="chevron-forward" size={20} color={colors.info} />
+              <Ionicons name="chevron-forward-outline" size={20} color={colors.info} />
             </Pressable>
           ) : prediction.slots.length > 0 ? (
             <Pressable onPress={onDetail} style={styles.fastest} accessibilityRole="button">
               <Text style={styles.fastestText}>Lihat semua slot keberangkatan</Text>
-              <Ionicons name="chevron-forward" size={20} color={colors.info} />
+              <Ionicons name="chevron-forward-outline" size={20} color={colors.info} />
             </Pressable>
           ) : null}
         </>
@@ -377,7 +377,7 @@ function PredictionCard({
 
       <PrimaryButton
         title={disableStart ? 'Perjalanan sedang berlangsung' : 'Mulai Perjalanan'}
-        icon="navigate"
+        icon="navigate-outline"
         onPress={onStart}
         loading={starting}
         disabled={disableStart}
@@ -440,7 +440,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
   },
   routeText: {
-    fontFamily: fonts.serif,
+    fontFamily: fonts.display,
     fontSize: 22,
     color: colors.text,
   },

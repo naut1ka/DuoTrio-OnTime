@@ -3,11 +3,13 @@ import Screen from '../../components/Screen';
 import Card from '../../components/Card';
 import Chip from '../../components/Chip';
 import EmptyState from '../../components/EmptyState';
+import NoticeBanner from '../../components/NoticeBanner';
 import { addMinutes, formatClock, formatDate } from '../../utils/time';
+import { estimateNote, sourceChipLabel } from '../../utils/departures';
 import { colors, fonts, radius, spacing } from '../../theme';
 
 const CONFIDENCE_LABEL = { high: 'Tinggi', medium: 'Sedang', low: 'Rendah' };
-const SOURCE_LABEL = { personal: 'Riwayatmu', collective: 'Riwayat pengguna', osrm: 'Estimasi rute' };
+const SOURCE_LABEL = { personal: 'Riwayatmu', collective: 'Riwayat pengguna' };
 
 export default function PredictionDetailScreen({ navigation, route }) {
   const params = route.params || {};
@@ -42,6 +44,10 @@ export default function PredictionDetailScreen({ navigation, route }) {
         <Text style={styles.buffer}>Cadangan waktu {prediction.bufferMinutes ?? 5} menit sudah diperhitungkan.</Text>
       </View>
 
+      {estimateNote(prediction) ? (
+        <NoticeBanner icon="information-circle-outline" message={estimateNote(prediction)} />
+      ) : null}
+
       <View style={styles.headerRow}>
         <Text style={[styles.headerCell, styles.colDepart]}>Berangkat</Text>
         <Text style={[styles.headerCell, styles.colArrive]}>Tiba</Text>
@@ -70,14 +76,18 @@ export default function PredictionDetailScreen({ navigation, route }) {
               <Text style={[styles.cell, styles.colDuration]}>{slot.durationMinutes} mnt</Text>
             </View>
             <View style={styles.tags}>
-              {isLatest ? <Chip selected label="Paling lambat" icon="checkmark-circle" /> : null}
-              {isFastest ? <Chip tone="info" label="Tercepat" icon="flash" /> : null}
+              {isLatest ? <Chip selected label="Paling lambat" icon="checkmark-circle-outline" /> : null}
+              {isFastest ? <Chip tone="info" label="Tercepat" icon="flash-outline" /> : null}
               {late ? <Chip label="Lewat target" icon="close-circle-outline" style={styles.lateChip} /> : null}
               <Chip label={`Keyakinan ${CONFIDENCE_LABEL[slot.confidence] || '-'}`} />
-              <Text style={styles.source}>
-                {SOURCE_LABEL[slot.source] || slot.source}
-                {slot.weatherAvailable === false ? ' · tanpa data cuaca' : ''}
-              </Text>
+              {sourceChipLabel(slot.source) ? (
+                <Chip tone="info" icon="analytics-outline" label={sourceChipLabel(slot.source)} />
+              ) : null}
+              {SOURCE_LABEL[slot.source] || slot.weatherAvailable === false ? (
+                <Text style={styles.source}>
+                  {[SOURCE_LABEL[slot.source], slot.weatherAvailable === false ? 'tanpa data cuaca' : null].filter(Boolean).join(' · ')}
+                </Text>
+              ) : null}
             </View>
           </Card>
         );
@@ -91,7 +101,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.lg,
   },
   route: {
-    fontFamily: fonts.serif,
+    fontFamily: fonts.display,
     fontSize: 22,
     color: colors.text,
   },
@@ -152,7 +162,7 @@ const styles = StyleSheet.create({
   },
   clock: {
     fontFamily: fonts.serif,
-    fontSize: 28,
+    fontSize: 22,
     color: colors.text,
     fontVariant: ['tabular-nums'],
   },

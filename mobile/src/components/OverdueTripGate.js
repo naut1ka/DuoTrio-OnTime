@@ -46,7 +46,7 @@ export default function OverdueTripGate({ children }) {
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(46, 33, 22, 0.55)',
+    backgroundColor: colors.overlay,
   },
   center: {
     flexGrow: 1,

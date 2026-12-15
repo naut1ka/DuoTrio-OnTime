@@ -42,12 +42,14 @@ beforeEach(async () => {
 });
 
 describe('TripFormScreen: Asal dan Tujuan memakai LocationPicker', () => {
-  it('Asal punya 4 opsi, Tujuan punya 4 opsi + Cari tempat wisata', async () => {
+  it('Asal: chip favorit + 3 cara ganti, Tujuan juga + Cari tempat wisata, tanpa chip Favorit', async () => {
     await renderForm();
-    for (const name of ['Favorit', 'Lokasi saat ini', 'Pilih di peta', 'Koordinat manual']) {
+    for (const name of ['Kos', 'Kampus ITB', 'Lokasi saat ini', 'Pilih di peta', 'Koordinat manual']) {
       expect(picker('origin').getByRole('button', { name })).toBeOnTheScreen();
       expect(picker('destination').getByRole('button', { name })).toBeOnTheScreen();
     }
+    expect(picker('origin').queryByRole('button', { name: 'Favorit' })).toBeNull();
+    expect(picker('destination').queryByRole('button', { name: 'Favorit' })).toBeNull();
     expect(picker('origin').queryByRole('button', { name: 'Cari tempat wisata' })).toBeNull();
     expect(picker('destination').getByRole('button', { name: 'Cari tempat wisata' })).toBeOnTheScreen();
   });

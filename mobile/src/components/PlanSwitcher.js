@@ -67,7 +67,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     padding: spacing.lg,
-    backgroundColor: 'rgba(46, 33, 22, 0.55)',
+    backgroundColor: colors.overlay,
   },
   sheet: {
     maxHeight: '85%',
@@ -104,7 +104,7 @@ const styles = StyleSheet.create({
     marginLeft: spacing.md,
   },
   optionTitle: {
-    fontFamily: fonts.sansBold,
+    fontFamily: fonts.display,
     fontSize: 16,
     color: colors.text,
   },

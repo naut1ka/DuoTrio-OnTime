@@ -149,7 +149,7 @@ export default function ActiveTripScreen({ navigation }) {
       {isTripOverdue(trip, now) ? (
         <OverdueTripPrompt trip={trip} now={now} onResolved={backHome} style={styles.button} />
       ) : (
-        <PrimaryButton title="Sampai" icon="flag" onPress={finish} loading={finishing} style={styles.button} />
+        <PrimaryButton title="Sampai" icon="flag-outline" onPress={finish} loading={finishing} style={styles.button} />
       )}
       <PrimaryButton
         title="Buka Google Maps lagi"
@@ -188,7 +188,7 @@ const styles = StyleSheet.create({
     marginVertical: spacing.lg,
   },
   route: {
-    fontFamily: fonts.serif,
+    fontFamily: fonts.display,
     fontSize: 20,
     color: colors.text,
   },

@@ -118,8 +118,9 @@ describe('tombol submit tidak terkirim dobel', () => {
     const navigation = { goBack: jest.fn() };
     await render(<EditPlaceScreen navigation={navigation} route={{ params: {} }} />);
     await fireEvent.changeText(screen.getByPlaceholderText('Contoh: Kos, Rumah, Kampus'), 'Kos');
-    await fireEvent.changeText(screen.getByPlaceholderText('-6.8915'), '-6.89');
-    await fireEvent.changeText(screen.getByPlaceholderText('107.6107'), '107.61');
+    await fireEvent.press(screen.getByRole('button', { name: 'Isi koordinat manual' }));
+    await fireEvent.changeText(screen.getByPlaceholderText('Latitude'), '-6.89');
+    await fireEvent.changeText(screen.getByPlaceholderText('Longitude'), '107.61');
     const button = screen.getByRole('button', { name: 'Simpan Tempat' });
     const first = fireEvent.press(button);
     await tick();

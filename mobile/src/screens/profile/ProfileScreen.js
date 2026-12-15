@@ -48,7 +48,21 @@ export default function ProfileScreen({ navigation }) {
   const initial = email ? email[0].toUpperCase() : '?';
 
   return (
-    <Screen topInset title="Profil">
+    <Screen
+      topInset
+      title="Profil"
+      action={(
+        <Pressable
+          onPress={() => navigation.navigate('Settings')}
+          accessibilityRole="button"
+          accessibilityLabel="Buka Pengaturan"
+          hitSlop={12}
+          style={({ pressed }) => [styles.headerIcon, pressed && styles.headerIconPressed]}
+        >
+          <Ionicons name="settings-outline" size={26} color={colors.primary} />
+        </Pressable>
+      )}
+    >
       <Card style={styles.userCard}>
         <View style={styles.avatar}>
           <Text style={styles.avatarText}>{initial}</Text>
@@ -89,7 +103,7 @@ function MenuRow({ icon, label, value, valueColor, onPress }) {
       <Ionicons name={icon} size={22} color={colors.primary} />
       <Text style={styles.rowLabel}>{label}</Text>
       {value ? <Text style={[styles.rowValue, valueColor && { color: valueColor }]}>{value}</Text> : null}
-      {onPress && !value ? <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} /> : null}
+      {onPress && !value ? <Ionicons name="chevron-forward-outline" size={20} color={colors.textSecondary} /> : null}
     </View>
   );
   if (!onPress) return content;
@@ -173,5 +187,11 @@ const styles = StyleSheet.create({
   },
   logout: {
     marginTop: spacing.xl,
+  },
+  headerIcon: {
+    padding: spacing.xs,
+  },
+  headerIconPressed: {
+    opacity: 0.6,
   },
 });

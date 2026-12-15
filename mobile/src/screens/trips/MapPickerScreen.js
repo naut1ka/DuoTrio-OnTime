@@ -136,7 +136,7 @@ export default function MapPickerScreen({ navigation, route }) {
     <Screen
       scroll={false}
       contentStyle={styles.content}
-      footer={<PrimaryButton title="Pakai titik ini" icon="checkmark" onPress={confirm} disabled={!point} />}
+      footer={<PrimaryButton title="Pakai titik ini" icon="checkmark-outline" onPress={confirm} disabled={!point} />}
     >
       <Text style={styles.hint}>Ketuk peta untuk memilih tujuan, atau geser penandanya.</Text>
       <View style={styles.mapWrap}>

@@ -42,9 +42,11 @@ describe('ReportScreen: Lokasi kejadian memakai LocationPicker', () => {
     setup([KOS, KAMPUS]);
     await render(element());
     expect(await picker('report').findByRole('button', { name: 'Kos' })).toBeSelected();
-    for (const name of ['Favorit', 'Lokasi saat ini', 'Pilih di peta', 'Koordinat manual']) {
+    for (const name of ['Lokasi saat ini', 'Pilih di peta', 'Koordinat manual']) {
       expect(picker('report').getByRole('button', { name })).toBeOnTheScreen();
     }
+    expect(picker('report').getByText('Lokasi dipilih: Kos')).toBeOnTheScreen();
+    expect(picker('report').queryByRole('button', { name: 'Favorit' })).toBeNull();
   });
 
   it('favorit lain: laporan dikirim ke lokasi itu', async () => {

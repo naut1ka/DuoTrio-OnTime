@@ -33,3 +33,10 @@ jest.mock('expo-location', () => ({
 }));
 
 console.info = jest.fn();
+
+jest.mock('expo-splash-screen', () => ({
+  preventAutoHideAsync: jest.fn(async () => true),
+  hideAsync: jest.fn(async () => {}),
+  hide: jest.fn(),
+  setOptions: jest.fn(),
+}));

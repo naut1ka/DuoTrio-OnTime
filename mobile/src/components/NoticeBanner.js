@@ -3,7 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import PrimaryButton from './PrimaryButton';
 import { colors, fonts, radius, spacing } from '../theme';
 
-export default function NoticeBanner({ icon = 'information-circle', title, message, actionLabel, onAction, actionDisabled, style }) {
+export default function NoticeBanner({ icon = 'information-circle-outline', title, message, actionLabel, onAction, actionDisabled, style }) {
   return (
     <View style={[styles.banner, style]} accessibilityRole="alert">
       <View style={styles.row}>
@@ -16,7 +16,7 @@ export default function NoticeBanner({ icon = 'information-circle', title, messa
       {actionLabel && onAction ? (
         <PrimaryButton
           title={actionLabel}
-          icon="refresh"
+          icon="refresh-outline"
           variant="secondary"
           compact
           onPress={onAction}

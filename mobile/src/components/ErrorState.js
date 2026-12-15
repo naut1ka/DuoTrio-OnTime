@@ -12,7 +12,7 @@ export default function ErrorState({ message, onRetry, retryLabel = 'Coba lagi',
         <Text style={styles.message}>{message || 'Terjadi kesalahan yang tidak terduga.'}</Text>
       </View>
       {onRetry ? (
-        <PrimaryButton title={retryLabel} icon="refresh" onPress={onRetry} disabled={retryDisabled} style={styles.button} />
+        <PrimaryButton title={retryLabel} icon="refresh-outline" onPress={onRetry} disabled={retryDisabled} style={styles.button} />
       ) : null}
     </View>
   );
@@ -22,7 +22,7 @@ export function ErrorBanner({ message, style }) {
   if (!message) return null;
   return (
     <View style={[styles.banner, style]} accessibilityRole="alert">
-      <Ionicons name="alert-circle" size={20} color={colors.danger} style={styles.bannerIcon} />
+      <Ionicons name="alert-circle-outline" size={20} color={colors.danger} style={styles.bannerIcon} />
       <Text style={styles.bannerText}>{message}</Text>
     </View>
   );

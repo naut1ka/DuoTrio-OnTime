@@ -111,7 +111,7 @@ export default function MyTripsScreen({ navigation }) {
         <Chip icon={vehicleIcon(plan.vehicle)} label={vehicleLabel(plan.vehicle)} />
         {plan.kind === 'routine' ? (
           <>
-            <Chip icon="repeat" label={formatWeekdays(plan.weekdays)} />
+            <Chip icon="repeat-outline" label={formatWeekdays(plan.weekdays)} />
             <Chip icon="flag-outline" label={`Tiba ${formatHHMM(plan.arrivalTime)}`} />
           </>
         ) : (
@@ -157,7 +157,7 @@ export default function MyTripsScreen({ navigation }) {
     >
       <OverdueTripBanner />
       <View style={styles.actions}>
-        <PrimaryButton title="Tambah Rute Rutin" icon="add" onPress={() => navigation.navigate('TripForm')} style={styles.flex} />
+        <PrimaryButton title="Tambah Rute Rutin" icon="add-outline" onPress={() => navigation.navigate('TripForm')} style={styles.flex} />
       </View>
       <PrimaryButton
         title="Kelola Tempat Favorit"
@@ -188,7 +188,7 @@ const styles = StyleSheet.create({
   },
   route: {
     flex: 1,
-    fontFamily: fonts.serif,
+    fontFamily: fonts.display,
     fontSize: 19,
     color: colors.text,
   },

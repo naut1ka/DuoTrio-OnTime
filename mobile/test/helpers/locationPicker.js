@@ -15,7 +15,7 @@ export async function chooseFavorite(id, name) {
 
 export async function typeManual(id, text) {
   await chooseMode(id, 'Koordinat manual');
-  await fireEvent.changeText(picker(id).getByPlaceholderText('-6.8915,107.6107'), text);
+  await fireEvent.changeText(picker(id).getByPlaceholderText('Latitude,longitude'), text);
 }
 
 export function mockGps({ status = 'granted', coords = { latitude: -6.9, longitude: 107.6 } } = {}) {

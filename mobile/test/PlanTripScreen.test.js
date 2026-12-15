@@ -40,12 +40,13 @@ function sentParams() {
 }
 
 describe('PlanTripScreen: titik awal memakai LocationPicker', () => {
-  it('menampilkan 4 opsi dengan Favorit sebagai default', async () => {
+  it('menampilkan chip favorit dan 3 cara lain, tanpa chip Favorit', async () => {
     await render(element());
-    for (const name of ['Favorit', 'Lokasi saat ini', 'Pilih di peta', 'Koordinat manual']) {
+    expect(await picker('start').findByRole('button', { name: 'Kos' })).toBeOnTheScreen();
+    for (const name of ['Lokasi saat ini', 'Pilih di peta', 'Koordinat manual']) {
       expect(picker('start').getByRole('button', { name })).toBeOnTheScreen();
     }
-    expect(picker('start').getByRole('button', { name: 'Favorit' })).toBeSelected();
+    expect(picker('start').queryByRole('button', { name: 'Favorit' })).toBeNull();
     expect(picker('start').queryByRole('button', { name: 'Cari tempat wisata' })).toBeNull();
   });
 

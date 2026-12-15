@@ -35,7 +35,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.lg,
   },
   label: {
-    fontFamily: fonts.sansBold,
+    fontFamily: fonts.display,
     fontSize: 15,
     color: colors.textSecondary,
     marginBottom: spacing.xs + 2,

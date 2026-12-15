@@ -13,6 +13,7 @@ import ApiService from '../../services/ApiService';
 import { etaLabel } from '../../services/mappers';
 import { formatDistance, vehicleIcon, vehicleLabel } from '../../utils/places';
 import { formatClock, formatDate } from '../../utils/time';
+import { estimateNote, sourceChipLabel } from '../../utils/departures';
 import { colors, fonts, spacing, type } from '../../theme';
 
 export default function TripOptionsScreen({ navigation, route }) {
@@ -65,7 +66,7 @@ export default function TripOptionsScreen({ navigation, route }) {
         {fromTripForm ? null : (
           <PrimaryButton
             title="Simpan jadi rute rutin"
-            icon="repeat"
+            icon="repeat-outline"
             variant="secondary"
             compact
             onPress={saveAsRoutine}
@@ -130,8 +131,11 @@ function DirectCard({ prediction, vehicle }) {
             Perkiraan {slot.durationMinutes} mnt di jalan
             {prediction.bufferMinutes != null ? `, sudah termasuk cadangan ${prediction.bufferMinutes} menit` : ''}
           </Text>
-          {slot.source === 'walking_estimate' ? (
-            <Chip label="Estimasi dari jarak garis lurus" icon="information-circle-outline" style={styles.chipTop} />
+          {sourceChipLabel(slot.source) ? (
+            <>
+              <Chip tone="info" label={sourceChipLabel(slot.source)} icon="analytics-outline" style={styles.chipTop} />
+              <Text style={[type.small, styles.chipNote]}>{estimateNote(prediction)}</Text>
+            </>
           ) : null}
         </>
       ) : (
@@ -173,7 +177,7 @@ function BusCard({ option, onPress }) {
   return (
     <Card style={styles.card} onPress={onPress} accessibilityLabel={`Pilih bus ${option.routeName}`}>
       <View style={styles.cardHeader}>
-        <Ionicons name="bus" size={20} color={colors.primary} />
+        <Ionicons name="bus-outline" size={20} color={colors.primary} />
         <Text style={styles.cardTitle}>{option.routeName}</Text>
       </View>
       <Text style={type.body}>Naik di {option.boardingStop.name}</Text>
@@ -194,7 +198,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.lg,
   },
   route: {
-    fontFamily: fonts.serif,
+    fontFamily: fonts.display,
     fontSize: 22,
     color: colors.text,
   },
@@ -239,6 +243,9 @@ const styles = StyleSheet.create({
   },
   chipTop: {
     marginTop: spacing.md,
+  },
+  chipNote: {
+    marginTop: spacing.xs,
   },
   hint: {
     fontFamily: fonts.sans,

@@ -13,8 +13,8 @@ import { formatClock } from '../../utils/time';
 import { colors, fonts, radius, shadow, spacing } from '../../theme';
 
 const KINDS = [
-  { kind: 'traffic', title: 'Macet parah', subtitle: 'Lalu lintas tersendat atau berhenti', icon: 'car-sport' },
-  { kind: 'flood', title: 'Banjir/genangan', subtitle: 'Jalan tergenang dan sulit dilalui', icon: 'water' },
+  { kind: 'traffic', title: 'Macet parah', subtitle: 'Lalu lintas tersendat atau berhenti', icon: 'car-sport-outline' },
+  { kind: 'flood', title: 'Banjir/genangan', subtitle: 'Jalan tergenang dan sulit dilalui', icon: 'water-outline' },
 ];
 
 const KIND_LABEL = { traffic: 'Macet parah', flood: 'Banjir/genangan' };
@@ -133,7 +133,7 @@ export default function ReportScreen({ navigation, route }) {
 
         {sent ? (
           <View style={styles.success} accessibilityRole="alert">
-            <Ionicons name="checkmark-circle" size={24} color={colors.info} />
+            <Ionicons name="checkmark-circle-outline" size={24} color={colors.info} />
             <Text style={styles.successText}>
               Laporan "{KIND_LABEL[sent.kind]}" di {sent.place} terkirim pukul {formatClock(sent.at)}. Terima kasih! Laporan berlaku selama 2 jam.
             </Text>
@@ -161,7 +161,7 @@ export default function ReportScreen({ navigation, route }) {
             {sending === k.kind ? (
               <ActivityIndicator color={colors.primary} />
             ) : (
-              <Ionicons name="send" size={22} color={colors.primary} />
+              <Ionicons name="send-outline" size={22} color={colors.primary} />
             )}
           </Pressable>
         ))}

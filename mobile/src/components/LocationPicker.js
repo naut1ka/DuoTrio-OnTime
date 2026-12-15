@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import Card from './Card';
 import Chip from './Chip';
 import TextField from './TextField';
@@ -10,10 +11,9 @@ import useCurrentLocation from '../hooks/useCurrentLocation';
 import { coordLabel, formatCoord } from '../utils/places';
 import { FALLBACK_LOCATION_NAME, reverseGeocodeLabel } from '../utils/geocode';
 import { parseLatLonInput } from '../utils/validation';
-import { colors, fonts, spacing } from '../theme';
+import { colors, fonts, spacing, type } from '../theme';
 
 export const LOCATION_MODES = [
-  { value: 'favorite', label: 'Favorit', icon: 'star-outline' },
   { value: 'gps', label: 'Lokasi saat ini', icon: 'locate-outline' },
   { value: 'map', label: 'Pilih di peta', icon: 'map-outline' },
   { value: 'manual', label: 'Koordinat manual', icon: 'create-outline' },
@@ -51,7 +51,7 @@ export default function LocationPicker({
   error,
   footer = null,
 }) {
-  const [mode, setMode] = useState(value ? value.source : 'favorite');
+  const [mode, setMode] = useState(value ? value.source : null);
   const [manualText, setManualText] = useState(value && value.source === 'manual' ? `${value.location[0]},${value.location[1]}` : '');
   const [manualTouched, setManualTouched] = useState(false);
   const [notice, setNotice] = useState(null);
@@ -99,7 +99,7 @@ export default function LocationPicker({
   }, [picked]);
 
   useEffect(() => {
-    if (value && value.source !== mode && modes.some((m) => m.value === value.source)) setMode(value.source);
+    if (value && value.source !== mode && (value.source === 'favorite' || modes.some((m) => m.value === value.source))) setMode(value.source);
   }, [value && value.source]);
 
   const locate = async () => {
@@ -149,40 +149,75 @@ export default function LocationPicker({
 
   const manualError = manualText.trim() && (manualTouched || error) ? parseLatLonInput(manualText).error : null;
   const extra = extraModes.find((m) => m.value === mode);
-  const showSelected = value && value.source === mode && mode !== 'favorite';
+  const editable = value && value.source !== 'favorite';
+  const chooseFavorite = (f) => {
+    geocodeId.current += 1;
+    clearTimeout(manualTimer.current);
+    setMode('favorite');
+    setNotice(null);
+    gps.reset();
+    onChange({ source: 'favorite', id: f.id, name: f.name, location: f.location });
+  };
 
   return (
     <View style={styles.block} testID={`location-picker-${id}`}>
       {label ? <Text style={styles.label}>{label}</Text> : null}
+
+      {value ? (
+        <Card style={styles.selected} testID={`location-selected-${id}`}>
+          <View style={styles.selectedRow}>
+            <Ionicons name="location-outline" size={22} color={colors.primary} />
+            <View style={styles.selectedText}>
+              <Text style={styles.selectedName}>
+                Lokasi dipilih: {value.labelStatus === 'loading' && !value.name ? 'Mencari nama lokasi…' : locationLabel(value)}
+              </Text>
+              <Text style={styles.selectedCoord}>Koordinat {formatCoord(value.location)}</Text>
+            </View>
+          </View>
+          {editable ? (
+            <TextField
+              label="Nama lokasi"
+              value={value.name || ''}
+              onChangeText={changeName}
+              placeholder={value.labelStatus === 'loading' ? 'Mencari nama lokasi…' : 'Contoh: Kos, Kampus, Rumah'}
+              maxLength={80}
+              hint={nameHint(value.labelStatus)}
+              style={styles.nameField}
+            />
+          ) : null}
+          {footer}
+        </Card>
+      ) : null}
+
+      {favorites.length ? (
+        <View style={[styles.chipRow, styles.favoriteRow]}>
+          {favorites.map((f) => (
+            <Chip
+              key={String(f.id)}
+              label={f.name}
+              icon="location-outline"
+              selected={Boolean(value && value.source === 'favorite' && value.id === f.id)}
+              onPress={() => chooseFavorite(f)}
+            />
+          ))}
+        </View>
+      ) : (
+        favoritesState
+      )}
+
+      <Text style={styles.switchLabel}>{value ? 'Ganti dengan:' : 'Pilih dengan:'}</Text>
       <View style={[styles.chipRow, styles.modeRow]}>
         {modes.map((m) => (
           <Chip key={m.value} label={m.label} icon={m.icon} selected={mode === m.value} onPress={() => changeMode(m.value)} />
         ))}
       </View>
 
-      {mode === 'favorite' ? (
-        <>
-          {favoritesState}
-          <View style={styles.chipRow}>
-            {favorites.map((f) => (
-              <Chip
-                key={String(f.id)}
-                label={f.name}
-                icon="location-outline"
-                selected={Boolean(value && value.source === 'favorite' && value.id === f.id)}
-                onPress={() => onChange({ source: 'favorite', id: f.id, name: f.name, location: f.location })}
-              />
-            ))}
-          </View>
-        </>
-      ) : null}
-
       {mode === 'gps' ? (
         <Card>
           {gps.status === 'locating' ? <LoadingState message="Mencari lokasimu…" style={styles.compactLoading} /> : null}
           {gps.message && gps.status !== 'denied' ? <Text style={styles.body}>{gps.message}</Text> : null}
           {gps.status !== 'locating' ? (
-            <View style={[styles.chipRow, styles.topGap]}>
+            <View style={styles.chipRow}>
               <Chip label={value && value.source === 'gps' ? 'Perbarui lokasi' : 'Coba lagi'} icon="locate-outline" onPress={locate} />
               {gps.status === 'error' ? <Chip label="Isi manual" icon="create-outline" onPress={() => changeMode('manual')} /> : null}
             </View>
@@ -191,7 +226,13 @@ export default function LocationPicker({
       ) : null}
 
       {mode === 'map' ? (
-        <PrimaryButton title={showSelected ? 'Ubah titik di peta' : 'Buka peta'} icon="map-outline" variant="secondary" compact onPress={openMap} />
+        <PrimaryButton
+          title={value && value.source === 'map' ? 'Ubah titik di peta' : 'Buka peta'}
+          icon="map-outline"
+          variant="secondary"
+          compact
+          onPress={openMap}
+        />
       ) : null}
 
       {mode === 'manual' ? (
@@ -202,7 +243,7 @@ export default function LocationPicker({
             value={manualText}
             onChangeText={changeManual}
             onBlur={() => setManualTouched(true)}
-            placeholder="-6.8915,107.6107"
+            placeholder="Latitude,longitude"
             keyboardType="numbers-and-punctuation"
             autoCapitalize="none"
             autoCorrect={false}
@@ -214,21 +255,6 @@ export default function LocationPicker({
 
       {extra && extra.render ? extra.render() : null}
 
-      {showSelected ? (
-        <Card style={styles.selected}>
-          <TextField
-            label="Nama lokasi"
-            value={value.name || ''}
-            onChangeText={changeName}
-            placeholder={value.labelStatus === 'loading' ? 'Mencari nama lokasi…' : 'Contoh: Kos, Kampus, Rumah'}
-            maxLength={80}
-            hint={nameHint(value.labelStatus)}
-          />
-          <Text style={styles.selectedCoord}>Koordinat {formatCoord(value.location)}</Text>
-          {footer}
-        </Card>
-      ) : null}
-
       {error ? <Text style={styles.error}>{error}</Text> : null}
     </View>
   );
@@ -239,7 +265,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.lg,
   },
   label: {
-    fontFamily: fonts.sansBold,
+    fontFamily: fonts.display,
     fontSize: 15,
     color: colors.textSecondary,
     marginBottom: spacing.sm,
@@ -252,8 +278,12 @@ const styles = StyleSheet.create({
   modeRow: {
     marginBottom: spacing.md,
   },
-  topGap: {
-    marginTop: spacing.sm,
+  favoriteRow: {
+    marginBottom: spacing.md,
+  },
+  switchLabel: {
+    ...type.small,
+    marginBottom: spacing.sm,
   },
   body: {
     fontFamily: fonts.sans,
@@ -264,12 +294,27 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.lg,
   },
   selected: {
-    marginTop: spacing.md,
+    marginBottom: spacing.md,
+  },
+  selectedRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.md,
+  },
+  selectedText: {
+    flex: 1,
+  },
+  selectedName: {
+    ...type.name,
+    fontSize: 18,
   },
   selectedCoord: {
-    fontFamily: fonts.sans,
-    fontSize: 14,
-    color: colors.textSecondary,
+    ...type.small,
+    marginTop: 2,
+  },
+  nameField: {
+    marginTop: spacing.md,
+    marginBottom: 0,
   },
   error: {
     marginTop: spacing.xs,

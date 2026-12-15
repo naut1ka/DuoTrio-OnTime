@@ -40,10 +40,10 @@ export default function WalkToStopScreen({ route }) {
   const buffer = walk.data ? walk.data.bufferMinutes : null;
 
   return (
-    <Screen footer={<PrimaryButton title="Hitung waktu jalan" icon="walk" onPress={calculate} loading={walk.loading} />}>
+    <Screen footer={<PrimaryButton title="Hitung waktu jalan" icon="walk-outline" onPress={calculate} loading={walk.loading} />}>
       <Card style={styles.card}>
         <View style={styles.cardHeader}>
-          <Ionicons name="bus" size={20} color={colors.primary} />
+          <Ionicons name="bus-outline" size={20} color={colors.primary} />
           <Text style={styles.cardTitle}>{option.routeName}</Text>
         </View>
         <Text style={type.body}>Naik di {option.boardingStop.name}</Text>
@@ -82,7 +82,7 @@ export default function WalkToStopScreen({ route }) {
       {walk.data ? (
         <Card style={styles.card}>
           <View style={styles.cardHeader}>
-            <Ionicons name="walk" size={20} color={colors.primary} />
+            <Ionicons name="walk-outline" size={20} color={colors.primary} />
             <Text style={styles.cardTitle}>Jalan kaki ke {option.boardingStop.name}</Text>
           </View>
           {slot ? (

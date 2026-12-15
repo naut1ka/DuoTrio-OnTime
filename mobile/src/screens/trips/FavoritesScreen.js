@@ -88,7 +88,7 @@ export default function FavoritesScreen({ navigation }) {
       >
         <View style={styles.row}>
           <View style={styles.pin}>
-            <Ionicons name="location" size={20} color={colors.primary} />
+            <Ionicons name="location-outline" size={20} color={colors.primary} />
           </View>
           <View style={styles.flex}>
             <Text style={styles.name} numberOfLines={1}>{place.name}</Text>
@@ -114,7 +114,7 @@ export default function FavoritesScreen({ navigation }) {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} />}
     >
       {places.length > 0 ? (
-        <PrimaryButton title="Tambah Tempat" icon="add" onPress={() => navigation.navigate('EditPlace')} style={styles.add} />
+        <PrimaryButton title="Tambah Tempat" icon="add-outline" onPress={() => navigation.navigate('EditPlace')} style={styles.add} />
       ) : null}
       {body}
     </Screen>
@@ -145,7 +145,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   name: {
-    fontFamily: fonts.serif,
+    fontFamily: fonts.display,
     fontSize: 19,
     color: colors.text,
   },

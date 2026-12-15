@@ -71,7 +71,7 @@ export default function PlanTripScreen({ navigation, route }) {
   );
 
   return (
-    <Screen footer={<PrimaryButton title="Pilih destinasi" icon="search" onPress={submit} />}>
+    <Screen footer={<PrimaryButton title="Pilih destinasi" icon="search-outline" onPress={submit} />}>
       <Text style={styles.intro}>Cari destinasi wisata dan opsi bus untuk perjalanan sekali jalan.</Text>
       <SectionTitle style={styles.firstTitle}>Titik awal</SectionTitle>
       <LocationPicker

@@ -85,15 +85,16 @@ function ProfileNavigator() {
       <ProfileStack.Screen name="Settings" component={SettingsScreen} options={{ title: 'Pengaturan' }} />
       <ProfileStack.Screen name="Favorites" component={FavoritesScreen} options={{ title: 'Tempat Favorit' }} />
       <ProfileStack.Screen name="EditPlace" component={EditPlaceScreen} options={placeTitle} />
+      <ProfileStack.Screen name="MapPicker" component={MapPickerScreen} options={{ title: 'Pilih di Peta' }} />
     </ProfileStack.Navigator>
   );
 }
 
 const ICONS = {
-  BerandaTab: ['time', 'time-outline'],
-  PerjalananTab: ['map', 'map-outline'],
-  LaporTab: ['warning', 'warning-outline'],
-  ProfilTab: ['person-circle', 'person-circle-outline'],
+  BerandaTab: ['time-outline', 'time-outline'],
+  PerjalananTab: ['map-outline', 'map-outline'],
+  LaporTab: ['warning-outline', 'warning-outline'],
+  ProfilTab: ['person-circle-outline', 'person-circle-outline'],
 };
 
 function TabIcon({ routeName, focused, color, size }) {

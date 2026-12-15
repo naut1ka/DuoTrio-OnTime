@@ -78,7 +78,7 @@ const styles = StyleSheet.create({
     marginRight: spacing.xs + 2,
   },
   text: {
-    fontFamily: fonts.sansMedium,
+    fontFamily: fonts.display,
     fontSize: 15,
     color: colors.text,
   },

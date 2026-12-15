@@ -134,12 +134,12 @@ export default function PlaceSearchScreen({ navigation, route }) {
       {items.map((place) => (
         <Card key={place.id} style={styles.item} onPress={() => choose(place)} accessibilityLabel={`Pilih ${place.name}`}>
           <View style={styles.itemRow}>
-            <Ionicons name="location" size={22} color={colors.primary} style={styles.itemIcon} />
+            <Ionicons name="location-outline" size={22} color={colors.primary} style={styles.itemIcon} />
             <View style={styles.itemText}>
               <Text style={styles.itemName}>{place.name}</Text>
               <Text style={styles.itemSub}>{formatCoord(place.location)}</Text>
             </View>
-            <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
+            <Ionicons name="chevron-forward-outline" size={20} color={colors.textSecondary} />
           </View>
         </Card>
       ))}

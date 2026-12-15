@@ -120,7 +120,7 @@ export default function SettingsScreen() {
           loading={check.status === 'checking'}
         />
         <PrimaryButton title="Simpan" icon="save-outline" onPress={save} loading={saving} />
-        <PrimaryButton title="Kembalikan default" icon="refresh" variant="secondary" onPress={restoreDefault} />
+        <PrimaryButton title="Kembalikan default" icon="refresh-outline" variant="secondary" onPress={restoreDefault} />
       </View>
     </Screen>
   );

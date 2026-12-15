@@ -4,6 +4,7 @@ import { STORAGE_KEYS, parseJson, removeLegacyCache, safeGet, safeRemove, safeSe
 import { mapLogin, mapPlaces, mapPrediction, mapTripOptions } from './mappers';
 import { getIntegrationBaseUrl } from './integrationUrl';
 import { SEND_TOLERANCE_MS } from '../utils/tripLimit';
+import { planDepartures } from '../utils/departures';
 import { forgetPlanLabels, savePlanLabels, withPlanLabels } from './placeLabels';
 
 export { ApiError, errorMessage, messageForStatus, setUnauthorizedHandler } from './http';
@@ -130,8 +131,8 @@ export const ApiService = {
     else await safeSet(STORAGE_KEYS.homePlan, String(id));
   },
 
-  predict({ origin, destination, vehicle, targetArrival }) {
-    return request('/predict', { method: 'POST', body: { origin, destination, vehicle, targetArrival } });
+  async predict({ origin, destination, vehicle, targetArrival }) {
+    return planDepartures(await request('/predict', { method: 'POST', body: { origin, destination, vehicle, targetArrival } }));
   },
 
   getIntegrationBaseUrl() {

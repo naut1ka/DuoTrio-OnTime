@@ -1,3 +1,4 @@
+import { planDepartures } from '../utils/departures';
 import { ApiError } from './http';
 
 const BISIN_STATUS = ['ok', 'cached', 'unavailable'];
@@ -44,13 +45,13 @@ function mapSlot(slot) {
 export function mapPrediction(data, service = 'core') {
   if (!data || typeof data !== 'object' || !('latestSafe' in data)) throw badResponse(service, 'prediksi');
   const slots = Array.isArray(data.slots) ? data.slots.map(mapSlot).filter(Boolean) : [];
-  return {
+  return planDepartures({
     targetArrival: text(data.targetArrival) || null,
     bufferMinutes: isNum(data.bufferMinutes) ? data.bufferMinutes : null,
     slots,
     latestSafe: mapSlot(data.latestSafe),
     fastest: mapSlot(data.fastest),
-  };
+  });
 }
 
 function mapEta(value) {

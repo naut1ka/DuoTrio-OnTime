@@ -66,14 +66,14 @@ export default function OverdueTripPrompt({ trip, now = Date.now(), onResolved, 
             hint={`Antara ${formatClock(trip.startedAt)} dan sekarang, format HH:MM`}
             style={styles.gap}
           />
-          <PrimaryButton title="Simpan jam tiba" icon="flag" compact onPress={confirmArrival} loading={busy === 'arrived'} disabled={Boolean(busy)} />
+          <PrimaryButton title="Simpan jam tiba" icon="flag-outline" compact onPress={confirmArrival} loading={busy === 'arrived'} disabled={Boolean(busy)} />
         </>
       ) : (
-        <PrimaryButton title="Sudah sampai jam…" icon="flag" compact onPress={() => setAskTime(true)} disabled={Boolean(busy)} style={styles.gap} />
+        <PrimaryButton title="Sudah sampai jam…" icon="flag-outline" compact onPress={() => setAskTime(true)} disabled={Boolean(busy)} style={styles.gap} />
       )}
       <PrimaryButton
         title="Batalkan, jangan simpan"
-        icon="close"
+        icon="close-outline"
         variant="secondary"
         compact
         onPress={() => finish('cancel', {})}

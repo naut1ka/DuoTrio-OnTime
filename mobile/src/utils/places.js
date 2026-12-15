@@ -3,7 +3,7 @@ import { meaningfulName } from './geocode';
 
 export const VEHICLES = [
   { value: 'motorcycle', label: 'Motor', icon: 'speedometer-outline' },
-  { value: 'car', label: 'Mobil', icon: 'car' },
+  { value: 'car', label: 'Mobil', icon: 'car-outline' },
 ];
 
 export const TRAVEL_MODES = [...VEHICLES, { value: 'walk', label: 'Jalan kaki', icon: 'walk-outline' }];
