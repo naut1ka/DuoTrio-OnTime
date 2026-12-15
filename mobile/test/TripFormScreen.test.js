@@ -58,7 +58,7 @@ describe('TripFormScreen: Asal dan Tujuan memakai LocationPicker', () => {
     await renderForm();
     await chooseFavorite('origin', 'Kos');
     await chooseFavorite('destination', 'Kampus ITB');
-    await press('Simpan Rute Rutin');
+    await press('Simpan Rute');
     expect(requestBody(fetchFn, '/plans')).toMatchObject({ origin: KOS.location, destination: KAMPUS.location });
     expect(navigation.goBack).toHaveBeenCalled();
   });
@@ -71,7 +71,7 @@ describe('TripFormScreen: Asal dan Tujuan memakai LocationPicker', () => {
     mockAddress({ street: 'Jl. Ganesha', district: 'Coblong' });
     await typeManual('destination', '-6.9219,107.6072');
     expect(await picker('destination').findByDisplayValue('Jl. Ganesha, Coblong')).toBeOnTheScreen();
-    await press('Simpan Rute Rutin');
+    await press('Simpan Rute');
     const body = requestBody(fetchFn, '/plans');
     expect(body).toMatchObject({
       origin: [-6.88, 107.62],
@@ -93,7 +93,7 @@ describe('TripFormScreen: Asal dan Tujuan memakai LocationPicker', () => {
     await renderForm();
     await chooseFavorite('origin', 'Kos');
     await typeManual('destination', '95,107.6');
-    await press('Simpan Rute Rutin');
+    await press('Simpan Rute');
     expect(screen.getByText('Latitude harus di antara -90 dan 90.')).toBeOnTheScreen();
     expect(screen.getByText('Pilih tempat tujuan.')).toBeOnTheScreen();
     expect(requestBody(fetchFn, '/plans')).toBeNull();
@@ -109,7 +109,7 @@ describe('TripFormScreen: Asal dan Tujuan memakai LocationPicker', () => {
     await view.rerender(element(pickedFromMap('destination', [-6.9, 107.6])));
     expect(picker('origin').getByText('Koordinat -6.880, 107.620')).toBeOnTheScreen();
     expect(picker('destination').getByText('Koordinat -6.900, 107.600')).toBeOnTheScreen();
-    await press('Simpan Rute Rutin');
+    await press('Simpan Rute');
     expect(requestBody(fetchFn, '/plans')).toMatchObject({ origin: [-6.88, 107.62], destination: [-6.9, 107.6] });
   });
 
@@ -141,7 +141,7 @@ describe('TripFormScreen: Asal dan Tujuan memakai LocationPicker', () => {
     await press('Simpan sebagai favorit (opsional)');
     expect(await screen.findByText('Tersimpan sebagai favorit')).toBeOnTheScreen();
     expect(requestBody(fetchFn, '/favorites')).toEqual({ name: 'Destinasi uji', location: [-6.9219415, 107.6074435] });
-    await press('Simpan Rute Rutin');
+    await press('Simpan Rute');
     expect(requestBody(fetchFn, '/plans')).toMatchObject({ destination: [-6.9219415, 107.6074435] });
   });
 
@@ -149,7 +149,7 @@ describe('TripFormScreen: Asal dan Tujuan memakai LocationPicker', () => {
     await renderForm();
     await chooseFavorite('origin', 'Kos');
     await typeManual('destination', '-6.8869,107.6131');
-    await press('Simpan Rute Rutin');
+    await press('Simpan Rute');
     expect(screen.getByText('Tujuan harus berbeda dari asal.')).toBeOnTheScreen();
     expect(requestBody(fetchFn, '/plans')).toBeNull();
   });
@@ -228,7 +228,7 @@ describe('TripFormScreen: label lokasi, kirim dobel, dan perjalanan identik', ()
     await renderForm();
     await chooseFavorite('origin', 'Kos');
     await chooseFavorite('destination', 'Kampus ITB');
-    const button = screen.getByRole('button', { name: 'Simpan Rute Rutin' });
+    const button = screen.getByRole('button', { name: 'Simpan Rute' });
     const first = fireEvent.press(button);
     await new Promise((r) => setTimeout(r, 0));
     const second = fireEvent.press(button);
@@ -252,13 +252,13 @@ describe('TripFormScreen: label lokasi, kirim dobel, dan perjalanan identik', ()
     await renderForm();
     await chooseFavorite('origin', 'Kos');
     await chooseFavorite('destination', 'Kampus ITB');
-    await press('Simpan Rute Rutin');
-    expect(await screen.findByText('Rute rutin ini sudah ada.')).toBeOnTheScreen();
+    await press('Simpan Rute');
+    expect(await screen.findByText('Rute ini sudah ada.')).toBeOnTheScreen();
     expect(requestBody(fetchFn, '/plans')).toBeNull();
     expect(navigation.goBack).not.toHaveBeenCalled();
 
     await fireEvent.press(screen.getByRole('tab', { name: 'Mobil' }));
-    await press('Simpan Rute Rutin');
+    await press('Simpan Rute');
     expect(requestBody(fetchFn, '/plans')).toMatchObject({ vehicle: 'car' });
   });
 
@@ -291,13 +291,13 @@ describe('TripFormScreen: diisi dari Jelajah Tempat', () => {
     expect(screen.getByRole('tab', { name: 'Mobil' })).toBeSelected();
     expect(screen.getByPlaceholderText('07:00').props.value).toBe('');
 
-    await press('Simpan Rute Rutin');
+    await press('Simpan Rute');
     expect(requestBody(fetchFn, '/plans')).toBeNull();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Sen' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Rab' }));
     await fireEvent.changeText(screen.getByPlaceholderText('07:00'), '08:15');
-    await press('Simpan Rute Rutin');
+    await press('Simpan Rute');
     await waitFor(() => expect(navigation.goBack).toHaveBeenCalled());
     expect(requestBody(fetchFn, '/plans')).toEqual({
       kind: 'routine',
@@ -325,7 +325,7 @@ describe('TripFormScreen: diisi dari Jelajah Tempat', () => {
     expect(screen.getByPlaceholderText('07:00').props.value).toBe('08:15');
 
     await fireEvent.press(screen.getByRole('button', { name: 'Sen' }));
-    await press('Simpan Rute Rutin');
+    await press('Simpan Rute');
     await waitFor(() => expect(navigation.goBack).toHaveBeenCalled());
     expect(requestBody(fetchFn, '/plans')).toMatchObject({
       kind: 'routine',

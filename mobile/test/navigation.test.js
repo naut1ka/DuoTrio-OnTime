@@ -45,10 +45,10 @@ it('Beranda: Rencanakan → Pilih destinasi → Hasil (trip-options) → Jalan k
   expect(await screen.findByRole('button', { name: 'Hitung waktu jalan' })).toBeOnTheScreen();
 });
 
-it('Rute Rutin: Tambah Rute Rutin → Cari tempat wisata → kembali ke form dengan tujuan terpilih', async () => {
+it('Rute Saya: Tambah Rute → Cari tempat wisata → kembali ke form dengan tujuan terpilih', async () => {
   await renderApp();
-  await fireEvent.press(await screen.findByText('Rute Rutin'));
-  await tap('Tambah Rute Rutin');
+  await fireEvent.press(await screen.findByText('Rute Saya'));
+  await tap('Tambah Rute');
   await fireEvent.press((await screen.findAllByRole('button', { name: 'Kos' }))[0]);
   await tap('Cari tempat wisata');
   await tap('Cari tempat wisata di sekitar asal');
@@ -57,10 +57,10 @@ it('Rute Rutin: Tambah Rute Rutin → Cari tempat wisata → kembali ke form den
   expect(screen.getByDisplayValue('Destinasi uji')).toBeOnTheScreen();
 });
 
-it('Rute Rutin: Tambah Rute Rutin → Pilih di peta → kembali ke form dengan titik peta', async () => {
+it('Rute Saya: Tambah Rute → Pilih di peta → kembali ke form dengan titik peta', async () => {
   await renderApp();
-  await fireEvent.press(await screen.findByText('Rute Rutin'));
-  await tap('Tambah Rute Rutin');
+  await fireEvent.press(await screen.findByText('Rute Saya'));
+  await tap('Tambah Rute');
   await fireEvent.press((await screen.findAllByRole('button', { name: 'Kos' }))[0]);
   await tap('Pilih di peta');
   await tap('Buka peta');
@@ -80,10 +80,10 @@ it('Profil: ikon gear Pengaturan membuka field URL layanan integrasi', async () 
   expect(screen.getByRole('button', { name: 'Tes koneksi' })).toBeOnTheScreen();
 });
 
-it('Rute Rutin: Tambah Rute Rutin → Lihat opsi bus → opsi bus Bis.In (POST /trip-options)', async () => {
+it('Rute Saya: Tambah Rute → Lihat opsi bus → opsi bus Bis.In (POST /trip-options)', async () => {
   await renderApp();
-  await fireEvent.press(await screen.findByText('Rute Rutin'));
-  await tap('Tambah Rute Rutin');
+  await fireEvent.press(await screen.findByText('Rute Saya'));
+  await tap('Tambah Rute');
   await fireEvent.press((await screen.findAllByRole('button', { name: 'Kos' }))[0]);
   await tap('Koordinat manual');
   const inputs = screen.getAllByPlaceholderText('Latitude,longitude');
@@ -94,20 +94,40 @@ it('Rute Rutin: Tambah Rute Rutin → Lihat opsi bus → opsi bus Bis.In (POST /
   expect(await screen.findByRole('button', { name: 'Hitung waktu jalan' })).toBeOnTheScreen();
 });
 
-it('Jelajah Tempat: Hasil → Simpan jadi rute rutin → form Tambah Rute Rutin sudah terisi', async () => {
+it('Jelajah Tempat: Hasil → Simpan ke Rute Saya → form Tambah Rute sudah terisi', async () => {
   await renderApp();
   await tap('Jelajah Tempat');
   expect(await screen.findByText('Cari destinasi wisata dan opsi bus untuk perjalanan sekali jalan.')).toBeOnTheScreen();
   await tap('Kos');
   await tap('Pilih destinasi');
   await fireEvent.press(await screen.findByLabelText('Pilih Destinasi uji'));
-  await tap('Simpan jadi rute rutin');
+  await tap('Simpan ke Rute Saya');
   expect(await screen.findByText('Asal, tujuan, mode perjalanan, dan jam tiba sudah terisi. Tinggal pilih hari.')).toBeOnTheScreen();
   expect(screen.getByDisplayValue('Destinasi uji')).toBeOnTheScreen();
 });
 
-it('tab Rute Rutin menampilkan subjudul penjelasan', async () => {
+it('tab Rute Saya menampilkan subjudul dan kelompok Rutin/Sekali jalan', async () => {
   await renderApp();
-  await fireEvent.press(await screen.findByText('Rute Rutin'));
-  expect(await screen.findByText('Rute yang kamu tempuh berulang, misal kos ke kampus. Dipakai untuk pengingat berangkat dan melatih prediksi.')).toBeOnTheScreen();
+  await fireEvent.press(await screen.findByText('Rute Saya'));
+  expect(await screen.findByText('Rute yang kamu simpan. Jam berangkatnya muncul di Beranda.')).toBeOnTheScreen();
+});
+
+it('Rute Saya mengelompokkan daftar jadi Rutin dan Sekali jalan', async () => {
+  const KAMPUS = [-6.8915, 107.6107];
+  mockFetch([
+    ['/favorites', { status: 200, body: { items: [KOS] } }],
+    ['/plans', { status: 200, body: { items: [
+      { id: 1, kind: 'routine', origin: KOS.location, originName: 'Kos', destination: KAMPUS, destinationName: 'Kampus ITB', vehicle: 'motorcycle', weekdays: [1, 2, 3, 4, 5], arrivalTime: '07:00' },
+      { id: 2, kind: 'once', origin: KOS.location, originName: 'Kos', destination: KAMPUS, destinationName: 'Stasiun', vehicle: 'car', targetArrival: '2099-01-01T08:00:00+07:00' },
+    ] } }],
+  ]);
+  await renderApp();
+  await fireEvent.press(await screen.findByText('Rute Saya'));
+  expect(await screen.findByText('Rutin')).toBeOnTheScreen();
+  expect(screen.getByText('Sekali jalan')).toBeOnTheScreen();
+  expect(screen.getByText(/Kampus ITB/)).toBeOnTheScreen();
+  expect(screen.getByText(/Stasiun/)).toBeOnTheScreen();
+  expect(screen.queryByText('Belum ada rute rutin.')).toBeNull();
+  expect(screen.queryByText('Belum ada rute sekali jalan.')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Tambah Rute' })).toBeOnTheScreen();
 });

@@ -174,7 +174,7 @@ export default function HomeScreen({ navigation }) {
         icon="calendar-outline"
         title="Belum ada rute rutin"
         message="Tambahkan rute yang sering kamu tempuh, lalu OnTime akan menghitung jam berangkatmu."
-        actionLabel="Tambah Rute Rutin"
+        actionLabel="Tambah Rute"
         onAction={goToTripForm}
       />
     );
@@ -184,7 +184,7 @@ export default function HomeScreen({ navigation }) {
         icon="hourglass-outline"
         title="Tidak ada rute rutin dalam 7 hari ke depan"
         message={`Kamu punya ${plans.length} rute rutin, tetapi belum ada yang jatuh dalam seminggu ini.`}
-        actionLabel="Tambah Rute Rutin"
+        actionLabel="Tambah Rute"
         onAction={goToTripForm}
       />
     );

@@ -86,7 +86,7 @@ describe('server mati: tidak ada data yang tampil', () => {
     expect(screen.queryByText(/Kampus Ganesha/)).toBeNull();
   });
 
-  it('Rute Rutin: error + Coba lagi, dan rute hilang saat refresh gagal', async () => {
+  it('Rute Saya: error + Coba lagi, dan rute hilang saat refresh gagal', async () => {
     mockFetch([
       ['/plans', { status: 200, body: { items: [PLAN] } }],
       ['/favorites', { status: 200, body: { items: [KOS] } }],

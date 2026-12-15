@@ -55,7 +55,7 @@ export default function MyTripsScreen({ navigation }) {
   };
 
   const confirmDelete = (plan) => {
-    Alert.alert('Hapus rute rutin?', 'Rute ini akan dihapus permanen.', [
+    Alert.alert('Hapus rute?', 'Rute ini akan dihapus permanen.', [
       { text: 'Batal', style: 'cancel' },
       {
         text: 'Hapus',
@@ -90,7 +90,7 @@ export default function MyTripsScreen({ navigation }) {
       key={plan.id}
       style={styles.card}
       onPress={() => navigation.navigate('TripForm', { plan })}
-      accessibilityLabel="Ubah rute rutin"
+      accessibilityLabel="Ubah rute"
     >
       <View style={styles.cardTop}>
         <Text style={styles.route} numberOfLines={2}>
@@ -101,7 +101,7 @@ export default function MyTripsScreen({ navigation }) {
           disabled={deletingId === plan.id}
           hitSlop={10}
           accessibilityRole="button"
-          accessibilityLabel="Hapus rute rutin"
+          accessibilityLabel="Hapus rute"
           style={styles.deleteBtn}
         >
           <Ionicons name="trash-outline" size={22} color={deletingId === plan.id ? colors.border : colors.danger} />
@@ -131,17 +131,17 @@ export default function MyTripsScreen({ navigation }) {
     body = (
       <EmptyState
         icon="map-outline"
-        title="Belum ada rute rutin"
+        title="Belum ada rute tersimpan"
         message="Simpan rute yang sering kamu tempuh, misal kos ke kampus."
-        actionLabel="Tambah Rute Rutin"
+        actionLabel="Tambah Rute"
         onAction={() => navigation.navigate('TripForm')}
       />
     );
   } else {
     body = (
       <>
-        <SectionTitle>Tiap minggu</SectionTitle>
-        {routines.length ? routines.map(renderPlan) : <Text style={styles.none}>Belum ada rute mingguan.</Text>}
+        <SectionTitle>Rutin</SectionTitle>
+        {routines.length ? routines.map(renderPlan) : <Text style={styles.none}>Belum ada rute rutin.</Text>}
         <SectionTitle>Sekali jalan</SectionTitle>
         {onces.length ? onces.map(renderPlan) : <Text style={styles.none}>Belum ada rute sekali jalan.</Text>}
       </>
@@ -151,13 +151,13 @@ export default function MyTripsScreen({ navigation }) {
   return (
     <Screen
       topInset
-      title="Rute Rutin"
-      subtitle="Rute yang kamu tempuh berulang, misal kos ke kampus. Dipakai untuk pengingat berangkat dan melatih prediksi."
+      title="Rute Saya"
+      subtitle="Rute yang kamu simpan. Jam berangkatnya muncul di Beranda."
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} />}
     >
       <OverdueTripBanner />
       <View style={styles.actions}>
-        <PrimaryButton title="Tambah Rute Rutin" icon="add-outline" onPress={() => navigation.navigate('TripForm')} style={styles.flex} />
+        <PrimaryButton title="Tambah Rute" icon="add-outline" onPress={() => navigation.navigate('TripForm')} style={styles.flex} />
       </View>
       <PrimaryButton
         title="Kelola Tempat Favorit"

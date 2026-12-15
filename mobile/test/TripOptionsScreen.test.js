@@ -124,8 +124,8 @@ describe('TripOptionsScreen: pesan error dan data yang masih tersedia', () => {
   });
 });
 
-describe('Simpan jadi rute rutin', () => {
-  it('membuka form Tambah Rute Rutin dengan asal, tujuan, nama, dan kendaraan', async () => {
+describe('Simpan ke Rute Saya', () => {
+  it('membuka form Tambah Rute dengan asal, tujuan, nama, dan kendaraan', async () => {
     mockFetch([['/trip-options', tripOptions.normal]]);
     const navigation = { navigate: jest.fn() };
     await render(
@@ -134,7 +134,7 @@ describe('Simpan jadi rute rutin', () => {
         route={{ params: { origin: ORIGIN_A, originLabel: 'Kos', vehicle: 'car', targetArrival: '2099-01-01T08:00:00+07:00', destination } }}
       />,
     );
-    await fireEvent.press(screen.getByRole('button', { name: 'Simpan jadi rute rutin' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Simpan ke Rute Saya' }));
     expect(navigation.navigate).toHaveBeenCalledWith('TripForm', {
       prefill: {
         origin: { name: 'Kos', location: ORIGIN_A },
@@ -154,7 +154,7 @@ describe('Simpan jadi rute rutin', () => {
       />,
     );
     expect(await screen.findByText('Destinasi uji', { exact: false })).toBeOnTheScreen();
-    expect(screen.queryByRole('button', { name: 'Simpan jadi rute rutin' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Simpan ke Rute Saya' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Mulai Perjalanan' })).toBeNull();
   });
 });

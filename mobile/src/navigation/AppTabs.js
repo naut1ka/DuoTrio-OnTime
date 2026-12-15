@@ -27,7 +27,7 @@ const ReportStack = createNativeStackNavigator();
 const ProfileStack = createNativeStackNavigator();
 
 const tripFormTitle = ({ route }) => ({
-  title: route.params && route.params.plan ? 'Ubah Rute Rutin' : 'Tambah Rute Rutin',
+  title: route.params && route.params.plan ? 'Ubah Rute' : 'Tambah Rute',
 });
 
 const placeTitle = ({ route }) => ({
@@ -121,7 +121,7 @@ export default function AppTabs() {
       })}
     >
       <Tab.Screen name="BerandaTab" component={HomeNavigator} options={{ title: 'Beranda' }} />
-      <Tab.Screen name="PerjalananTab" component={TripsNavigator} options={{ title: 'Rute Rutin' }} />
+      <Tab.Screen name="PerjalananTab" component={TripsNavigator} options={{ title: 'Rute Saya' }} />
       <Tab.Screen name="LaporTab" component={ReportNavigator} options={{ title: 'Lapor' }} />
       <Tab.Screen name="ProfilTab" component={ProfileNavigator} options={{ title: 'Profil' }} />
     </Tab.Navigator>

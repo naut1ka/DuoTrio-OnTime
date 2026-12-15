@@ -106,7 +106,7 @@ describe('Hasil Jelajah Tempat: Mulai Perjalanan', () => {
     ]);
     await renderOptions();
     expect((await screen.findAllByText(/Langsung/)).length).toBeGreaterThan(0);
-    expect(screen.getByRole('button', { name: 'Simpan jadi rute rutin' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Simpan ke Rute Saya' })).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('button', { name: 'Mulai Perjalanan' }));
     await waitFor(() => expect(navigation.navigate).toHaveBeenCalledWith('ActiveTrip'));
     expect(requestBody(fetchFn, '/trips/start')).toEqual({ origin: KOS, destination: destination.location, vehicle: 'walk' });
@@ -129,10 +129,10 @@ describe('Hasil Jelajah Tempat: Mulai Perjalanan', () => {
     expect(await AsyncStorage.getItem('ontime.activeTrip')).toBeNull();
   });
 
-  it('Simpan jadi rute rutin membawa mode jalan kaki, asal, tujuan, dan jam tiba', async () => {
+  it('Simpan ke Rute Saya membawa mode jalan kaki, asal, tujuan, dan jam tiba', async () => {
     mockFetch([['/trip-options', tripOptions.normal]]);
     await renderOptions();
-    await fireEvent.press(screen.getByRole('button', { name: 'Simpan jadi rute rutin' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Simpan ke Rute Saya' }));
     expect(navigation.navigate).toHaveBeenCalledWith('TripForm', {
       prefill: {
         origin: { name: 'Kos', location: KOS },

@@ -91,7 +91,7 @@ export default function TripOptionsScreen({ navigation, route }) {
         disabled={Boolean(active.trip)}
       />
       <PrimaryButton
-        title="Simpan jadi rute rutin"
+        title="Simpan ke Rute Saya"
         icon="repeat-outline"
         variant="secondary"
         compact

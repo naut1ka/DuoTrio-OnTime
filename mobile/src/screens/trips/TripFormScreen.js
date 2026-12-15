@@ -212,7 +212,7 @@ export default function TripFormScreen({ navigation, route }) {
       try {
         const existing = await ApiService.getPlans().catch(() => []);
         if (findDuplicatePlan(existing, payload, plan ? plan.id : null)) {
-          setSubmitError('Rute rutin ini sudah ada.');
+          setSubmitError('Rute ini sudah ada.');
           return;
         }
         if (plan) await ApiService.updatePlan(plan.id, payload);
@@ -287,7 +287,7 @@ export default function TripFormScreen({ navigation, route }) {
 
   return (
     <Screen
-      footer={<PrimaryButton title={plan ? 'Simpan Perubahan' : 'Simpan Rute Rutin'} onPress={submit} loading={saving} />}
+      footer={<PrimaryButton title={plan ? 'Simpan Perubahan' : 'Simpan Rute'} onPress={submit} loading={saving} />}
     >
       {errorFields.length ? (
         <ErrorBanner message={`Periksa kembali: ${errorFields.map((k) => FIELD_LABELS[k] || k).join(', ')}.`} />

@@ -141,7 +141,7 @@ describe('Tambah Tempat: peta sebagai cara utama', () => {
   });
 });
 
-describe('Tambah/Ubah Rute Rutin: susunan Asal dan Tujuan', () => {
+describe('Tambah/Ubah Rute: susunan Asal dan Tujuan', () => {
   async function renderForm(favorites, params) {
     mockFetch([['/favorites', { status: 200, body: { items: favorites } }]]);
     const navigation = { navigate: jest.fn(), goBack: jest.fn(), setParams: jest.fn() };
