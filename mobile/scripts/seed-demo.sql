@@ -22,8 +22,8 @@ CREATE TEMP TABLE seed_routes(
 );
 
 INSERT INTO seed_routes VALUES
-  ('[-6.88, 107.61, -6.89, 107.61, "motorcycle"]', 420, 12, '12345', 375, 405, 7, 3, 5),
-  ('[-6.88, 107.61, -6.89, 107.6, "car"]', 1050, 20, '0123456', 960, 1035, 12, 5, 4);
+  ('[-6.9, 107.62, -6.89, 107.61, "motorcycle"]', 420, 12, '12345', 375, 405, 7, 3, 5),
+  ('[-6.9, 107.62, -6.89, 107.6, "car"]', 1050, 20, '0123456', 960, 1035, 12, 5, 4);
 
 DELETE FROM trips
 WHERE owner IN (SELECT id FROM seed_owner)

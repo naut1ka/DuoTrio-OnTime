@@ -5,7 +5,8 @@ const DEFAULT_API = 'https://duotrio.stei.fun/api';
 const SQL_FILE = path.join(__dirname, 'seed-demo.sql');
 
 const PLACES = {
-  kos: { name: 'Kos', location: [-6.8781, 107.6129] },
+  kos: { name: 'Kos', location: [-6.8985, 107.62] },
+  kampusItb: { name: 'Kampus ITB', location: [-6.889, 107.611] },
   parkirSipil: { name: 'Parkir Sipil', location: [-6.8912, 107.6093] },
   pvj: { name: 'PVJ', location: [-6.8891, 107.5961] },
 };
@@ -14,10 +15,10 @@ const PLANS = [
   {
     kind: 'routine',
     origin: PLACES.kos.location,
-    destination: PLACES.parkirSipil.location,
+    destination: PLACES.kampusItb.location,
     vehicle: 'motorcycle',
     originName: PLACES.kos.name,
-    destinationName: PLACES.parkirSipil.name,
+    destinationName: PLACES.kampusItb.name,
     weekdays: [1, 2, 3, 4, 5],
     arrivalTime: '07:00',
   },
@@ -37,7 +38,7 @@ const USAGE = [
   'Pemakaian:',
   '  node scripts/seed-demo.js --email <email-baru> --password <password> [--api <url>] [--existing]',
   '',
-  'Membuat akun demo prediksi BARU (terpisah dari akun demo lama), 3 tempat favorit,',
+  'Membuat akun demo prediksi BARU (terpisah dari akun demo lama), 4 tempat favorit,',
   'dan 2 rute rutin lewat API OnTime. Riwayat perjalanan 4 minggu diisi dengan',
   'scripts/seed-demo.sql di server, karena API hanya mencatat waktu server.',
   '',

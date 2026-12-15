@@ -23,15 +23,15 @@ const ARGS = { email: 'demo.baru@example.invalid', password: 'kata-sandi-uji', a
 describe('scripts/seed-demo.js', () => {
   it('route key sama persis dengan format route_key backend dan ada di seed-demo.sql', () => {
     expect(PLANS.map(routeKey)).toEqual([
-      '[-6.88, 107.61, -6.89, 107.61, "motorcycle"]',
-      '[-6.88, 107.61, -6.89, 107.6, "car"]',
+      '[-6.9, 107.62, -6.89, 107.61, "motorcycle"]',
+      '[-6.9, 107.62, -6.89, 107.6, "car"]',
     ]);
     expect(() => checkSqlRoutes()).not.toThrow();
   });
 
-  it('2 rute rutin: Kos → Parkir Sipil motor dan Kos → PVJ mobil', () => {
+  it('2 rute rutin: Kos → Kampus ITB motor dan Kos → PVJ mobil', () => {
     expect(PLANS.map((p) => [p.originName, p.destinationName, p.vehicle])).toEqual([
-      ['Kos', 'Parkir Sipil', 'motorcycle'],
+      ['Kos', 'Kampus ITB', 'motorcycle'],
       ['Kos', 'PVJ', 'car'],
     ]);
   });
@@ -42,7 +42,7 @@ describe('scripts/seed-demo.js', () => {
     await seed({ ...ARGS, fetchImpl, log });
     expect(calls[0]).toMatchObject({ method: 'POST', route: '/auth/register', body: { email: ARGS.email, password: ARGS.password } });
     expect(calls[1]).toMatchObject({ method: 'POST', route: '/auth/login' });
-    expect(calls.filter((c) => c.method === 'POST' && c.route === '/favorites').map((c) => c.body.name)).toEqual(['Kos', 'Parkir Sipil', 'PVJ']);
+    expect(calls.filter((c) => c.method === 'POST' && c.route === '/favorites').map((c) => c.body.name)).toEqual(['Kos', 'Kampus ITB', 'Parkir Sipil', 'PVJ']);
     expect(calls.filter((c) => c.method === 'POST' && c.route === '/plans').map((c) => c.body)).toEqual(PLANS);
     expect(calls.filter((c) => c.route !== '/auth/register' && c.route !== '/auth/login').every((c) => c.auth === 'Bearer tok')).toBe(true);
     expect(calls.some((c) => c.route.startsWith('/trips'))).toBe(false);
@@ -58,7 +58,7 @@ describe('scripts/seed-demo.js', () => {
 
     const again = fakeApi({ registerStatus: 409, favorites: [{ id: 1, name: 'Kos', location: [0, 0] }], plans: [{ id: 3, ...PLANS[0] }] });
     await seed({ ...ARGS, existing: true, fetchImpl: again.fetchImpl, log: jest.fn() });
-    expect(again.calls.filter((c) => c.method === 'POST' && c.route === '/favorites').map((c) => c.body.name)).toEqual(['Parkir Sipil', 'PVJ']);
+    expect(again.calls.filter((c) => c.method === 'POST' && c.route === '/favorites').map((c) => c.body.name)).toEqual(['Kampus ITB', 'Parkir Sipil', 'PVJ']);
     expect(again.calls.filter((c) => c.method === 'POST' && c.route === '/plans').map((c) => c.body.vehicle)).toEqual(['car']);
   });
 
