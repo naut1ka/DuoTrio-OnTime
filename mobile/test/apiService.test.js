@@ -8,6 +8,24 @@ beforeEach(async () => {
 });
 
 describe('origin dikirim ke layanan integrasi', () => {
+  it('503 menahan pencarian meski radius berubah, lalu menunggu percobaan manual', async () => {
+    jest.useFakeTimers();
+    try {
+      const params = { lat: -6.8915, lon: 107.6107, radius: 1500 };
+      const fetchFn = mockFetch([['/places', { status: 503, body: { retry_after_seconds: 37 } }]]);
+      await expect(ApiService.searchPlaces(params)).rejects.toMatchObject({ status: 503, retryAfter: 37 });
+      jest.advanceTimersByTime(30000);
+      await expect(ApiService.searchPlaces({ ...params, radius: 800 })).rejects.toMatchObject({ retryAfter: 7 });
+      jest.advanceTimersByTime(7000);
+      expect(fetchFn).toHaveBeenCalledTimes(1);
+      const retry = mockFetch([['/places', places.normal]]);
+      await ApiService.searchPlaces(params);
+      expect(lastUrl(retry, '/places')).toContain('radius=1500');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('GET /places memakai origin sebagai lat dan lon', async () => {
     const fetchFn = mockFetch([['/places', places.normal]]);
     await ApiService.searchPlaces({ lat: -6.8915, lon: 107.6107 });

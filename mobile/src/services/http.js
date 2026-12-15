@@ -1,4 +1,4 @@
-import { INTEGRATION_TIMEOUT_MS, ONTIME_BASE_URL, ONTIME_TIMEOUT_MS } from '../config';
+import { INTEGRATION_TIMEOUT_MS, ONTIME_BASE_URL, ONTIME_TIMEOUT_MS, PLACES_TIMEOUT_MS } from '../config';
 import { STORAGE_KEYS, safeGet, safeRemove } from './storage';
 import { getIntegrationBaseUrl } from './integrationUrl';
 
@@ -7,6 +7,9 @@ export const INTEGRATION_UNREACHABLE = 'Layanan integrasi tidak bisa dihubungi. 
 function logRequest(service, method, url, status) {
   console.info(`[OnTime] ${service} ${method} ${url} → ${status}`);
 }
+
+let placesRetryAt = 0;
+const PLACES_BUSY = 'Pencarian destinasi sedang sibuk. Coba lagi setelah hitung mundur selesai.';
 
 const SERVICES = {
   core: { baseUrl: () => ONTIME_BASE_URL, timeoutMs: ONTIME_TIMEOUT_MS, label: 'Server OnTime' },
@@ -107,6 +110,17 @@ export async function requestJson(service, path, { method = 'GET', params, body,
     });
   }
 
+  const isPlaces = service === 'integration' && path === '/places';
+  const timeoutMs = isPlaces ? PLACES_TIMEOUT_MS : config.timeoutMs;
+  // Filter changes trigger a new search even when the retry button is disabled.
+  const remaining = placesRetryAt - Date.now();
+  if (isPlaces && remaining > 0) {
+    throw new ApiError({
+      kind: 'http', status: 503, service, message: PLACES_BUSY,
+      retryAfter: Math.ceil(remaining / 1000),
+    });
+  }
+  if (isPlaces) placesRetryAt = 0;
   const headers = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const bearer = token || (session ? await safeGet(STORAGE_KEYS.token) : null);
@@ -114,7 +128,7 @@ export async function requestJson(service, path, { method = 'GET', params, body,
 
   const url = joinUrl(base, path) + queryString(params);
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), config.timeoutMs);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   let response;
   let text = '';
   try {
@@ -131,7 +145,7 @@ export async function requestJson(service, path, { method = 'GET', params, body,
       throw new ApiError({
         kind: 'timeout',
         service,
-        message: `${config.label} tidak merespons dalam ${Math.ceil(config.timeoutMs / 1000)} detik. Coba lagi.`,
+        message: `${config.label} tidak merespons dalam ${Math.ceil(timeoutMs / 1000)} detik. Coba lagi.`,
       });
     }
     throw new ApiError({
@@ -160,7 +174,15 @@ export async function requestJson(service, path, { method = 'GET', params, body,
 
   if (!response.ok) {
     const status = response.status;
-    const retryAfter = parseRetryAfter(response.headers && response.headers.get && response.headers.get('Retry-After'));
+    let retryAfter = parseRetryAfter(response.headers && response.headers.get && response.headers.get('Retry-After'));
+    const placesBusy = isPlaces && status === 503;
+    if (placesBusy) {
+      const seconds = Number(data?.retry_after_seconds);
+      const wait = Math.max(retryAfter || 0, Number.isSafeInteger(seconds) ? seconds : 0) || 30;
+      const now = Date.now();
+      placesRetryAt = Math.max(placesRetryAt, now + wait * 1000);
+      retryAfter = Math.ceil((placesRetryAt - now) / 1000);
+    }
     if (status === 401 && session) {
       await safeRemove([STORAGE_KEYS.token, STORAGE_KEYS.activeTrip]);
       if (unauthorizedHandler) unauthorizedHandler();
@@ -172,7 +194,7 @@ export async function requestJson(service, path, { method = 'GET', params, body,
       retryAfter,
       detail: serverDetail(data),
       data,
-      message: messageForStatus(status, service, retryAfter, session),
+      message: placesBusy ? PLACES_BUSY : messageForStatus(status, service, retryAfter, session),
     });
   }
   if (parseFailed) {
