@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import TripFormScreen from '../src/screens/trips/TripFormScreen';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import TripFormScreen, { isKnownFavorite } from '../src/screens/trips/TripFormScreen';
 import { nextOccurrence, todayInput } from '../src/utils/time';
 import { chooseFavorite, chooseMode, mockAddress, mockGps, pickedFromMap, picker, typeManual } from './helpers/locationPicker';
 import { mockFetch, requestBody } from './helpers/fetchMock';
@@ -348,5 +348,55 @@ describe('TripFormScreen: diisi dari Jelajah Tempat', () => {
     expect(screen.getAllByRole('tab', { name: /^(Motor|Mobil|Jalan kaki)$/ })).toHaveLength(3);
     await fireEvent.press(screen.getByRole('tab', { name: 'Jalan kaki' }));
     expect(screen.getByRole('tab', { name: 'Jalan kaki' })).toBeSelected();
+  });
+});
+
+describe('Tombol Simpan sebagai favorit hanya untuk tempat baru', () => {
+  const SAVE = 'Simpan sebagai favorit (opsional)';
+
+  it('pilih chip favorit: tombol tidak muncul, diganti teks Sudah ada di favorit', async () => {
+    await renderForm();
+    await chooseFavorite('origin', 'Kos');
+    await chooseFavorite('destination', 'Kampus ITB');
+    expect(screen.queryByRole('button', { name: SAVE })).toBeNull();
+    expect(within(screen.getByTestId('already-favorite')).getByText('Sudah ada di favorit')).toBeOnTheScreen();
+  });
+
+  it('pilih dari peta tepat di titik favorit: tombol tidak muncul', async () => {
+    const view = await renderForm();
+    await chooseFavorite('origin', 'Kos');
+    await view.rerender(element(pickedFromMap('destination', KAMPUS.location)));
+    await waitFor(() => expect(screen.getByText('Sudah ada di favorit')).toBeOnTheScreen());
+    expect(screen.queryByRole('button', { name: SAVE })).toBeNull();
+  });
+
+  it('pilih dari peta sekitar 11 m dari favorit: tombol tidak muncul', async () => {
+    const view = await renderForm();
+    await chooseFavorite('origin', 'Kos');
+    await view.rerender(element(pickedFromMap('destination', [-6.8916, 107.6107])));
+    await waitFor(() => expect(screen.getByText('Sudah ada di favorit')).toBeOnTheScreen());
+    expect(screen.queryByRole('button', { name: SAVE })).toBeNull();
+  });
+
+  it('titik baru lebih dari 30 m dari semua favorit: tombol muncul', async () => {
+    const view = await renderForm();
+    await chooseFavorite('origin', 'Kos');
+    await view.rerender(element(pickedFromMap('destination', [-6.8919, 107.6107])));
+    expect(await screen.findByRole('button', { name: SAVE })).toBeOnTheScreen();
+    expect(screen.queryByText('Sudah ada di favorit')).toBeNull();
+  });
+
+  it('batas 30 m memakai fungsi jarak di utils', () => {
+    expect(isKnownFavorite({ source: 'map', location: [-6.8917, 107.6107] }, [KAMPUS])).toBe(true);
+    expect(isKnownFavorite({ source: 'map', location: [-6.8919, 107.6107] }, [KAMPUS])).toBe(false);
+    expect(isKnownFavorite({ source: 'favorite', id: '__destination', location: [-6.95, 107.65] }, [KAMPUS])).toBe(false);
+    expect(isKnownFavorite(null, [KAMPUS])).toBe(false);
+  });
+
+  it('favorit gagal dimuat: tombol simpan tidak ditampilkan', async () => {
+    mockFetch([['/favorites', { status: 503, body: { error: 'down' } }]]);
+    await render(element());
+    expect(await screen.findByRole('button', { name: 'Coba lagi' })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: SAVE })).toBeNull();
   });
 });

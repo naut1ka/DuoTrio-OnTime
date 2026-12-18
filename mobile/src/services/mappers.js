@@ -102,6 +102,6 @@ export function mapTripOptions(data) {
 
 export function etaLabel(etaMinutes) {
   if (etaMinutes === null || etaMinutes === undefined) return 'Estimasi kedatangan bus belum tersedia';
-  if (etaMinutes === 0) return 'Bus diperkirakan tiba di halte naik sekarang';
-  return `Bus diperkirakan tiba di halte naik ±${etaMinutes} mnt lagi`;
+  if (etaMinutes === 0) return 'Bus tiba di halte naik sekarang';
+  return `Bus tiba di halte naik ±${etaMinutes} mnt lagi`;
 }

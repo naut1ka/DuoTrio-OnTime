@@ -48,6 +48,7 @@ export default function Chip({ label, selected = false, onPress, icon, tone = 'p
 const styles = StyleSheet.create({
   chip: {
     alignSelf: 'flex-start',
+    maxWidth: '100%',
     borderRadius: radius.pill,
     borderWidth: 1,
     borderColor: colors.border,
@@ -76,9 +77,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   icon: {
+    flexShrink: 0,
     marginRight: spacing.xs + 2,
   },
   text: {
+    flexShrink: 1,
     fontFamily: fonts.display,
     fontSize: 15,
     color: colors.text,

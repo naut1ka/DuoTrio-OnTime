@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Screen, { SectionTitle } from '../../components/Screen';
 import Card from '../../components/Card';
-import Chip from '../../components/Chip';
+import InfoBadge from '../../components/InfoBadge';
 import LoadingState from '../../components/LoadingState';
 import NoticeBanner from '../../components/NoticeBanner';
 import RequestError from '../../components/RequestError';
@@ -173,7 +173,7 @@ function DirectCard({ prediction, vehicle }) {
           </Text>
           {sourceChipLabel(slot.source) ? (
             <>
-              <Chip tone="info" label={sourceChipLabel(slot.source)} icon="analytics-outline" style={styles.chipTop} />
+              <InfoBadge tone="info" label={sourceChipLabel(slot.source)} icon="analytics-outline" style={styles.chipTop} />
               <Text style={[type.small, styles.chipNote]}>{estimateNote(prediction)}</Text>
             </>
           ) : null}
@@ -223,11 +223,12 @@ function BusCard({ option, onPress }) {
       <Text style={type.body}>Naik di {option.boardingStop.name}</Text>
       <Text style={type.body}>Turun di {option.alightingStop.name}</Text>
       <Text style={styles.meta}>Jarak jalan kaki total ±{formatDistance(option.accessDistanceM)}</Text>
-      <Chip
+      <InfoBadge
         label={etaLabel(option.etaMinutes)}
         icon="time-outline"
-        tone={option.hasEta ? 'info' : 'primary'}
+        tone={option.hasEta ? 'info' : 'neutral'}
         style={styles.chipTop}
+        testID="bus-eta-badge"
       />
     </Card>
   );

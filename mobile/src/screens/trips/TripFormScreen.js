@@ -16,10 +16,11 @@ import useNearbyReports from '../../hooks/useNearbyReports';
 import ReportWarning from '../../components/ReportWarning';
 import ApiService, { errorMessage } from '../../services/ApiService';
 import { WEEKDAYS, combineWib, nextOccurrence, splitIsoToInputs, todayInput } from '../../utils/time';
-import { TRAVEL_MODES, findFavorite, formatCoord, samePoint } from '../../utils/places';
+import { TRAVEL_MODES, distanceMeters, findFavorite, formatCoord, samePoint } from '../../utils/places';
 import { hasErrors, validateTrip } from '../../utils/validation';
 import { findDuplicatePlan } from '../../utils/plans';
 import { meaningfulName } from '../../utils/geocode';
+import { Ionicons } from '@expo/vector-icons';
 import { colors, fonts, spacing } from '../../theme';
 
 const FIELD_LABELS = {
@@ -46,6 +47,17 @@ function initialForm(plan, prefill) {
   }
   const { date, time } = splitIsoToInputs(plan.targetArrival);
   return { ...base, weekdays: [1, 2, 3, 4, 5], date, time };
+}
+
+export const FAVORITE_MATCH_METERS = 30;
+
+export function isKnownFavorite(value, favorites) {
+  if (!value || !Array.isArray(value.location)) return false;
+  if (value.source === 'favorite' && favorites.some((f) => String(f.id) === String(value.id))) return true;
+  return favorites.some((f) => {
+    const d = distanceMeters(f.location, value.location);
+    return d != null && d <= FAVORITE_MATCH_METERS;
+  });
 }
 
 function buildOptions(favorites, plan) {
@@ -268,8 +280,14 @@ export default function TripFormScreen({ navigation, route }) {
     ),
   };
 
+  const alreadyFavorite = isKnownFavorite(destination, favorites);
   const saveFavoriteFooter = favSave.status === 'saved' ? (
     <Text style={styles.savedText}>Tersimpan sebagai favorit</Text>
+  ) : status !== 'ready' ? null : alreadyFavorite ? (
+    <View style={styles.knownFavorite} testID="already-favorite">
+      <Ionicons name="star" size={16} color={colors.accent} />
+      <Text style={styles.knownFavoriteText}>Sudah ada di favorit</Text>
+    </View>
   ) : (
     <>
       {favSave.error ? <Text style={styles.error}>{favSave.error}</Text> : null}
@@ -457,6 +475,17 @@ const styles = StyleSheet.create({
   },
   fieldTop: {
     marginTop: spacing.lg,
+  },
+  knownFavorite: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    marginTop: spacing.md,
+  },
+  knownFavoriteText: {
+    fontFamily: fonts.sans,
+    fontSize: 14,
+    color: colors.textSecondary,
   },
   savedText: {
     marginTop: spacing.md,

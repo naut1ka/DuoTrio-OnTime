@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Screen, { SectionTitle } from '../../components/Screen';
 import Card from '../../components/Card';
-import Chip from '../../components/Chip';
+import InfoBadge from '../../components/InfoBadge';
 import TextField from '../../components/TextField';
 import PrimaryButton from '../../components/PrimaryButton';
 import LoadingState from '../../components/LoadingState';
@@ -49,7 +49,7 @@ export default function WalkToStopScreen({ route }) {
         <Text style={type.body}>Naik di {option.boardingStop.name}</Text>
         <Text style={type.body}>Turun di {option.alightingStop.name}</Text>
         <Text style={styles.meta}>Jarak jalan kaki total ±{formatDistance(option.accessDistanceM)}</Text>
-        <Chip label={etaLabel(option.etaMinutes)} icon="time-outline" tone={option.hasEta ? 'info' : 'primary'} style={styles.chipTop} />
+        <InfoBadge label={etaLabel(option.etaMinutes)} icon="time-outline" tone={option.hasEta ? 'info' : 'neutral'} style={styles.chipTop} />
         <Text style={styles.note}>
           ETA berlaku saat data diminta. Waktu di dalam bus dan jam tiba di tujuan belum tersedia.
         </Text>
@@ -94,7 +94,7 @@ export default function WalkToStopScreen({ route }) {
                 {buffer != null ? `, sudah termasuk cadangan ${buffer} menit` : ''}
               </Text>
               {slot.source === 'walking_estimate' ? (
-                <Chip label="Estimasi dari jarak garis lurus" icon="information-circle-outline" style={styles.chipTop} />
+                <InfoBadge label="Estimasi dari jarak garis lurus" icon="information-circle-outline" style={styles.chipTop} />
               ) : null}
             </>
           ) : (
